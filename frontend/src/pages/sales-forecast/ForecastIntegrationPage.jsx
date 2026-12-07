@@ -209,7 +209,7 @@ export default function ForecastIntegrationPage() {
   if (accessDenied || (!loading && !canView)) {
     return (
       <div className="forecast-integration-page">
-        <h1>銷售預測整合 - 12 通路</h1>
+        <h1>銷售預測整合</h1>
         <div className="forecast-access-denied" role="alert">
           您沒有權限檢視此頁面
         </div>
@@ -222,7 +222,7 @@ export default function ForecastIntegrationPage() {
   return (
     <div className="forecast-integration-page">
       <div className="forecast-page-header">
-        <h1>銷售預測整合 - 12 通路</h1>
+        <h1>銷售預測整合</h1>
         {selectedMonth && selectedVersion && (
           <button
             className="btn btn--primary"

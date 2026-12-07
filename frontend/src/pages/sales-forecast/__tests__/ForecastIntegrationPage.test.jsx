@@ -119,7 +119,7 @@ describe('ForecastIntegrationPage', () => {
       expect(screen.getByLabelText('月份')).toBeInTheDocument()
     })
 
-    expect(screen.getByText('銷售預測整合 - 12 通路')).toBeInTheDocument()
+    expect(screen.getByText('銷售預測整合')).toBeInTheDocument()
   })
 
   it('loads versions when month selected', async () => {

@@ -18,7 +18,7 @@ describe('ProductionPlanPage', () => {
   const defaultMonth = `${new Date().getFullYear()}${String(new Date().getMonth() + 1).padStart(2, '0')}`
   const mockRangeResponse = {
     month_keys: [defaultMonth],
-    channel_order: ['PX + 大全聯', '家樂福'],
+    channel_order: ['全聯', '康達盛通'],
     rows: [
       {
         warehouse_location: 'WH1',
@@ -27,8 +27,8 @@ describe('ProductionPlanPage', () => {
         product_name: 'Product 1',
         product_code: 'PROD001',
         channel_data: [
-          channelData('PX + 大全聯', { [defaultMonth]: 100 }, 100),
-          channelData('家樂福', {}, 0),
+          channelData('全聯', { [defaultMonth]: 100 }, 100),
+          channelData('康達盛通', {}, 0),
         ],
         aggregate_months: { [defaultMonth]: 250 },
         buffer_quantity: 50,
@@ -45,8 +45,8 @@ describe('ProductionPlanPage', () => {
         product_name: 'Product 2',
         product_code: 'PROD002',
         channel_data: [
-          channelData('PX + 大全聯', { [defaultMonth]: 50 }, 50),
-          channelData('家樂福', {}, 0),
+          channelData('全聯', { [defaultMonth]: 50 }, 50),
+          channelData('康達盛通', {}, 0),
         ],
         aggregate_months: { [defaultMonth]: 125 },
         buffer_quantity: 25,

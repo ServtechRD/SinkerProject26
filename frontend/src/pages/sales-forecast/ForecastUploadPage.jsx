@@ -13,6 +13,7 @@ import {
   deleteVersion,
   getVersionDiff,
 } from '../../api/forecast'
+import { getChannels } from '../../api/channels'
 import { useAuth } from '../../contexts/AuthContext'
 import { useToast } from '../../components/Toast'
 import FileDropzone from '../../components/forecast/FileDropzone'
@@ -22,20 +23,6 @@ import './ForecastUpload.css'
 import './ForecastList.css'
 
 const RESULT_PAGE_SIZE_OPTIONS = [10, 20, 50]
-const VALID_CHANNELS = [
-  'PX + 大全聯',
-  '家樂福',
-  '愛買',
-  '7-11',
-  '全家',
-  'Ok+萊爾富',
-  '好市多',
-  '楓康',
-  '美聯社',
-  '康是美',
-  '電商',
-  '市面經銷',
-]
 
 function hasPermission(user, perm) {
   return Boolean(user?.permissions && Array.isArray(user.permissions) && user.permissions.includes(perm))
@@ -106,6 +93,12 @@ function downloadForecastCsv(data, filename) {
 export default function ForecastUploadPage() {
   const { user } = useAuth()
   const toast = useToast()
+  const [channelList, setChannelList] = useState([])
+  useEffect(() => {
+    getChannels()
+      .then(setChannelList)
+      .catch((err) => toast.error(err.response?.data?.message || '無法載入通路清單'))
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   const [configs, setConfigs] = useState([])
   const [loading, setLoading] = useState(true)
@@ -155,8 +148,8 @@ export default function ForecastUploadPage() {
   const userChannels = user?.channels || []
   const canViewAllChannels = hasPermission(user, 'sales_forecast.view')
   const availableChannels = canViewAllChannels
-    ? VALID_CHANNELS
-    : VALID_CHANNELS.filter((ch) => userChannels.includes(ch))
+    ? channelList
+    : channelList.filter((ch) => userChannels.includes(ch))
 
   const selectedConfig = configs.find((c) => c.month === selectedMonth)
   const [editStatus, setEditStatus] = useState(null)

@@ -35,7 +35,7 @@ describe('forecast API', () => {
 
       const file = new File(['test'], 'test.xlsx')
       const month = '202601'
-      const channel = '家樂福'
+      const channel = '康達盛通'
 
       const result = await uploadForecast(file, month, channel)
 
@@ -56,7 +56,7 @@ describe('forecast API', () => {
       api.post.mockRejectedValue(new Error('Network error'))
 
       const file = new File(['test'], 'test.xlsx')
-      await expect(uploadForecast(file, '202601', '家樂福')).rejects.toThrow('Network error')
+      await expect(uploadForecast(file, '202601', '康達盛通')).rejects.toThrow('Network error')
     })
   })
 
@@ -82,16 +82,16 @@ describe('forecast API', () => {
       const appendChild = vi.spyOn(document.body, 'appendChild').mockImplementation(() => {})
       const removeChild = vi.spyOn(document.body, 'removeChild').mockImplementation(() => {})
 
-      await downloadTemplate('家樂福')
+      await downloadTemplate('康達盛通')
 
       expect(api.get).toHaveBeenCalledWith('/api/sales-forecast/template', {
-        params: { channel: '家樂福' },
+        params: { channel: '康達盛通' },
         responseType: 'blob',
       })
       expect(createObjectURL).toHaveBeenCalledWith(expect.any(Blob))
       expect(createElement).toHaveBeenCalledWith('a')
       expect(link.href).toBe('blob:mock-url')
-      expect(link.download).toBe('sales_forecast_template_家樂福.xlsx')
+      expect(link.download).toBe('sales_forecast_template_康達盛通.xlsx')
       expect(link.click).toHaveBeenCalled()
       expect(appendChild).toHaveBeenCalledWith(link)
       expect(removeChild).toHaveBeenCalledWith(link)
@@ -101,7 +101,7 @@ describe('forecast API', () => {
     it('throws error on API failure', async () => {
       api.get.mockRejectedValue(new Error('Network error'))
 
-      await expect(downloadTemplate('家樂福')).rejects.toThrow('Network error')
+      await expect(downloadTemplate('康達盛通')).rejects.toThrow('Network error')
     })
   })
 
@@ -110,10 +110,10 @@ describe('forecast API', () => {
       const mockVersions = ['v2', 'v1']
       api.get.mockResolvedValue({ data: mockVersions })
 
-      const result = await getForecastVersions('202601', '家樂福')
+      const result = await getForecastVersions('202601', '康達盛通')
 
       expect(api.get).toHaveBeenCalledWith('/api/sales-forecast/versions', {
-        params: { month: '202601', channel: '家樂福' },
+        params: { month: '202601', channel: '康達盛通' },
       })
       expect(result).toEqual(mockVersions)
     })
@@ -121,7 +121,7 @@ describe('forecast API', () => {
     it('throws error on API failure', async () => {
       api.get.mockRejectedValue(new Error('Network error'))
 
-      await expect(getForecastVersions('202601', '家樂福')).rejects.toThrow('Network error')
+      await expect(getForecastVersions('202601', '康達盛通')).rejects.toThrow('Network error')
     })
   })
 
@@ -130,10 +130,10 @@ describe('forecast API', () => {
       const mockData = [{ id: 1, productCode: 'P001', quantity: 100 }]
       api.get.mockResolvedValue({ data: mockData })
 
-      const result = await getForecastList('202601', '家樂福', 'v1')
+      const result = await getForecastList('202601', '康達盛通', 'v1')
 
       expect(api.get).toHaveBeenCalledWith('/api/sales-forecast', {
-        params: { month: '202601', channel: '家樂福', version: 'v1' },
+        params: { month: '202601', channel: '康達盛通', version: 'v1' },
       })
       expect(result).toEqual(mockData)
     })
@@ -141,7 +141,7 @@ describe('forecast API', () => {
     it('throws error on API failure', async () => {
       api.get.mockRejectedValue(new Error('Network error'))
 
-      await expect(getForecastList('202601', '家樂福', 'v1')).rejects.toThrow('Network error')
+      await expect(getForecastList('202601', '康達盛通', 'v1')).rejects.toThrow('Network error')
     })
   })
 
@@ -152,7 +152,7 @@ describe('forecast API', () => {
 
       const payload = {
         month: '202601',
-        channel: '家樂福',
+        channel: '康達盛通',
         productCode: 'P001',
         productName: '測試產品',
         quantity: 100,

@@ -91,7 +91,7 @@ describe('ForecastListPage', () => {
 
   it('renders loading state during fetch', () => {
     listConfigs.mockImplementation(() => new Promise(() => {}))
-    renderPage({ permissions: ['sales_forecast.view'], channels: ['家樂福'] })
+    renderPage({ permissions: ['sales_forecast.view'], channels: ['康達盛通'] })
 
     expect(screen.getByText('載入中...')).toBeInTheDocument()
   })
@@ -107,7 +107,7 @@ describe('ForecastListPage', () => {
 
   it('renders filters', async () => {
     listConfigs.mockResolvedValue(mockConfigs)
-    renderPage({ permissions: ['sales_forecast.view', 'sales_forecast.update_after_closed'], channels: ['家樂福'] })
+    renderPage({ permissions: ['sales_forecast.view', 'sales_forecast.update_after_closed'], channels: ['康達盛通'] })
 
     await waitFor(() => {
       expect(screen.getByLabelText('月份')).toBeInTheDocument()
@@ -119,7 +119,7 @@ describe('ForecastListPage', () => {
 
   it('shows months in dropdown', async () => {
     listConfigs.mockResolvedValue(mockConfigs)
-    renderPage({ permissions: ['sales_forecast.view', 'sales_forecast.update_after_closed'], channels: ['家樂福'] })
+    renderPage({ permissions: ['sales_forecast.view', 'sales_forecast.update_after_closed'], channels: ['康達盛通'] })
 
     await waitFor(() => {
       expect(screen.getByText('202601 (January 2026)')).toBeInTheDocument()
@@ -133,7 +133,7 @@ describe('ForecastListPage', () => {
     listConfigs.mockResolvedValue(closedConfigs)
     getFormVersions.mockResolvedValue([{ version_no: 1, created_at: '2026-01-15T10:00:00' }])
 
-    renderPage({ permissions: ['sales_forecast.view', 'sales_forecast.update_after_closed'], channels: ['家樂福'] })
+    renderPage({ permissions: ['sales_forecast.view', 'sales_forecast.update_after_closed'], channels: ['康達盛通'] })
 
     await waitFor(() => {
       expect(screen.getByLabelText('月份')).toBeInTheDocument()
@@ -153,7 +153,7 @@ describe('ForecastListPage', () => {
     getFormVersions.mockResolvedValue([{ version_no: 1, created_at: '2026-01-15T10:00:00' }])
     getFormSummary.mockResolvedValue({ rows: mockForecastData, channel_order: [] })
 
-    renderPage({ permissions: ['sales_forecast.view', 'sales_forecast.update_after_closed'], channels: ['家樂福'] })
+    renderPage({ permissions: ['sales_forecast.view', 'sales_forecast.update_after_closed'], channels: ['康達盛通'] })
 
     await waitFor(() => {
       expect(screen.getByLabelText('月份')).toBeInTheDocument()
@@ -187,7 +187,7 @@ describe('ForecastListPage', () => {
     getFormVersions.mockResolvedValue([{ version_no: 1, created_at: '2026-01-15T10:00:00' }])
     getFormSummary.mockResolvedValue({ rows: mockForecastData, channel_order: [] })
 
-    renderPage({ permissions: ['sales_forecast.view', 'sales_forecast.update_after_closed'], channels: ['家樂福'] })
+    renderPage({ permissions: ['sales_forecast.view', 'sales_forecast.update_after_closed'], channels: ['康達盛通'] })
 
     await waitFor(() => {
       expect(screen.getByLabelText('月份')).toBeInTheDocument()
@@ -217,7 +217,7 @@ describe('ForecastListPage', () => {
     getFormVersions.mockResolvedValue([{ version_no: 1, created_at: '2026-01-15T10:00:00' }])
     getFormSummary.mockResolvedValue({ rows: mockForecastData, channel_order: [] })
 
-    renderPage({ permissions: ['sales_forecast.view', 'sales_forecast.update_after_closed'], roleCode: 'sales', channels: ['家樂福'] })
+    renderPage({ permissions: ['sales_forecast.view', 'sales_forecast.update_after_closed'], roleCode: 'sales', channels: ['康達盛通'] })
 
     await waitFor(() => {
       expect(screen.getByLabelText('月份')).toBeInTheDocument()
@@ -251,7 +251,7 @@ describe('ForecastListPage', () => {
     renderPage({
       permissions: ['sales_forecast.view', 'sales_forecast.update_after_closed', 'sales_forecast.edit'],
       roleCode: 'production_planner',
-      channels: ['家樂福'],
+      channels: ['康達盛通'],
     })
 
     await waitFor(() => {
@@ -275,7 +275,7 @@ describe('ForecastListPage', () => {
 
     renderPage({
       permissions: ['sales_forecast.view', 'sales_forecast.update_after_closed', 'sales_forecast.create'],
-      channels: ['家樂福'],
+      channels: ['康達盛通'],
     })
 
     await waitFor(() => {
@@ -306,7 +306,7 @@ describe('ForecastListPage', () => {
     getFormVersions.mockResolvedValue([{ version_no: 1, created_at: '2026-01-15T10:00:00' }])
     getFormSummary.mockResolvedValue({ rows: [], channel_order: [] })
 
-    renderPage({ permissions: ['sales_forecast.view', 'sales_forecast.update_after_closed'], channels: ['家樂福'] })
+    renderPage({ permissions: ['sales_forecast.view', 'sales_forecast.update_after_closed'], channels: ['康達盛通'] })
 
     await waitFor(() => {
       expect(screen.getByLabelText('月份')).toBeInTheDocument()
@@ -336,7 +336,7 @@ describe('ForecastListPage', () => {
     async function openSummary() {
       listConfigs.mockResolvedValue(closedConfigs)
       getFormVersions.mockResolvedValue([{ version_no: 1, created_at: '2026-12-15T10:00:00' }])
-      getFormSummary.mockResolvedValue({ rows: [rowWithRemarks], channel_order: ['PX + 大全聯'], version_no: 1 })
+      getFormSummary.mockResolvedValue({ rows: [rowWithRemarks], channel_order: ['全聯'], version_no: 1 })
       renderPage({ permissions: ['sales_forecast.view', 'sales_forecast.update_after_closed'], roleCode: 'production_planner' })
       await waitFor(() => expect(screen.getByLabelText('月份')).toBeInTheDocument())
       await userEvent.selectOptions(screen.getByLabelText('月份'), '202612')
@@ -366,12 +366,12 @@ describe('ForecastListPage', () => {
       await userEvent.type(input711, '改為10/15前')
       await userEvent.click(screen.getByRole('button', { name: '關閉' }))
       await userEvent.click(screen.getByRole('button', { name: '儲存' }))
-      await userEvent.type(screen.getByLabelText(/生管備註（修改原因）/), '家樂福加量')
+      await userEvent.type(screen.getByLabelText(/生管備註（修改原因）/), '康達盛通加量')
       await userEvent.click(screen.getByRole('button', { name: '是' }))
 
       await waitFor(() => expect(saveFormSummaryVersion).toHaveBeenCalled())
       const payload = saveFormSummaryVersion.mock.calls[0][1]
-      expect(payload.change_reason).toBe('家樂福加量')
+      expect(payload.change_reason).toBe('康達盛通加量')
       expect(payload.rows[0].remarks).toEqual([
         { channel: '全聯', text: '12月替換新品' },
         { channel: '7-11', text: '改為10/15前' },

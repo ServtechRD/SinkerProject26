@@ -47,8 +47,7 @@ describe('forecastIntegration API', () => {
         {
           productCode: 'P001',
           productName: '測試產品',
-          pxDaQuanLian: 100,
-          jiaLeFu: 50,
+          channelQuantities: { '康達盛通': 100 },
           originalSubtotal: 150,
           difference: 10,
         },

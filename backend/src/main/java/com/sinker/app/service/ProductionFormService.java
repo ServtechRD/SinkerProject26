@@ -160,7 +160,7 @@ public class ProductionFormService {
 
     /**
      * 依查詢起始/結束月份與庫存整合版本取得生產表單。
-     * 產品來自庫存整合表單；12 通路每月數量與合計來自銷售預估量表單最後版本；合計為各通路每月加總，total 為合計欄位加總；原始預估/差異/備註取自銷售預估量表單最後版本。
+     * 產品來自庫存整合表單；各通路每月數量與合計來自銷售預估量表單最後版本；合計為各通路每月加總，total 為合計欄位加總；原始預估/差異/備註取自銷售預估量表單最後版本。
      */
     @Transactional(readOnly = true)
     public ProductionFormRangeResponse getProductionFormByMonthRange(String startMonth, String endMonth, String inventoryVersion) {

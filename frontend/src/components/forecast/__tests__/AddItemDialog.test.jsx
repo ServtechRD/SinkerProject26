@@ -15,7 +15,7 @@ vi.mock('../../../api/reference', () => ({
 import { createForecastItem } from '../../../api/forecast'
 import { getProducts } from '../../../api/reference'
 
-function renderDialog({ open = true, month = '202601', channel = '家樂福', onClose = vi.fn(), onSuccess = vi.fn() } = {}) {
+function renderDialog({ open = true, month = '202601', channel = '康達盛通', onClose = vi.fn(), onSuccess = vi.fn() } = {}) {
   return render(
     <ToastProvider>
       <AddItemDialog
@@ -139,7 +139,7 @@ describe('AddItemDialog', () => {
     await waitFor(() => {
       expect(createForecastItem).toHaveBeenCalledWith({
         month: '202601',
-        channel: '家樂福',
+        channel: '康達盛通',
         category: '飲料',
         spec: '500ml',
         productCode: 'P001',
@@ -179,7 +179,7 @@ describe('AddItemDialog', () => {
     await waitFor(() => {
       expect(createForecastItem).toHaveBeenCalledWith({
         month: '202601',
-        channel: '家樂福',
+        channel: '康達盛通',
         category: '飲料',
         spec: '500ml',
         productCode: 'P001',
@@ -243,7 +243,7 @@ describe('AddItemDialog', () => {
         <AddItemDialog
           open={false}
           month="202601"
-          channel="家樂福"
+          channel="康達盛通"
           onClose={vi.fn()}
           onSuccess={vi.fn()}
         />
@@ -255,7 +255,7 @@ describe('AddItemDialog', () => {
         <AddItemDialog
           open={true}
           month="202601"
-          channel="家樂福"
+          channel="康達盛通"
           onClose={vi.fn()}
           onSuccess={vi.fn()}
         />

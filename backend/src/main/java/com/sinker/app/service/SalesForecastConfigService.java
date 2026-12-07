@@ -1,22 +1,22 @@
 package com.sinker.app.service;
 
 import com.sinker.app.dto.forecast.ConfigResponse;
-import com.sinker.app.dto.forecast.CreateMonthsResponse;
 import com.sinker.app.dto.forecast.UpdateConfigRequest;
+import com.sinker.app.entity.FormLogAction;
 import com.sinker.app.entity.SalesForecastConfig;
 import com.sinker.app.exception.ResourceNotFoundException;
 import com.sinker.app.repository.SalesForecastConfigRepository;
-import com.sinker.app.service.FormSummaryService;
+import com.sinker.app.repository.SalesForecastReopenWindowRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Clock;
 import java.time.LocalDateTime;
 import java.time.YearMonth;
 import java.time.format.DateTimeFormatter;
-import java.util.ArrayList;
 import java.util.List;
 
 @Service
@@ -24,91 +24,80 @@ public class SalesForecastConfigService {
 
     private static final Logger log = LoggerFactory.getLogger(SalesForecastConfigService.class);
     private static final DateTimeFormatter MONTH_FORMAT = DateTimeFormatter.ofPattern("yyyyMM");
+    private static final DateTimeFormatter DISPLAY = DateTimeFormatter.ofPattern("yyyy/MM/dd HH:mm");
 
     private final SalesForecastConfigRepository repository;
     private final FormSummaryService formSummaryService;
+    private final FormLogService formLogService;
+    private final SalesForecastReopenWindowRepository windowRepository;
+    private final Clock clock;
 
     public SalesForecastConfigService(SalesForecastConfigRepository repository,
-                                      FormSummaryService formSummaryService) {
+                                      FormSummaryService formSummaryService,
+                                      FormLogService formLogService,
+                                      SalesForecastReopenWindowRepository windowRepository,
+                                      Clock clock) {
         this.repository = repository;
         this.formSummaryService = formSummaryService;
+        this.formLogService = formLogService;
+        this.windowRepository = windowRepository;
+        this.clock = clock;
     }
 
     @Transactional
-    public CreateMonthsResponse batchCreateMonths(String startMonth, String endMonth, Integer autoCloseDay) {
-        YearMonth start = parseMonth(startMonth);
-        YearMonth end = parseMonth(endMonth);
+    public ConfigResponse createMonth(String monthStr, LocalDateTime autoCloseAt) {
+        YearMonth ym = parseMonth(monthStr);
+        String formattedMonth = ym.format(MONTH_FORMAT);
 
-        if (start.isAfter(end)) {
-            throw new IllegalArgumentException("start_month must not be after end_month");
+        if (repository.existsByMonth(formattedMonth)) {
+            throw new DuplicateMonthException("Month already exists: " + formattedMonth);
         }
 
-        int day = (autoCloseDay != null && autoCloseDay >= 1 && autoCloseDay <= 31)
-                ? autoCloseDay : 10;
+        SalesForecastConfig config = new SalesForecastConfig();
+        config.setMonth(formattedMonth);
+        config.setAutoCloseAt(autoCloseAt);
+        config.setIsClosed(false);
+        config.setCreatedAt(LocalDateTime.now());
+        config.setUpdatedAt(LocalDateTime.now());
 
-        List<String> createdMonths = new ArrayList<>();
-        List<String> skippedMonths = new ArrayList<>();
-        YearMonth current = start;
-
-        while (!current.isAfter(end)) {
-            String monthStr = current.format(MONTH_FORMAT);
-            if (repository.existsByMonth(monthStr)) {
-                skippedMonths.add(monthStr);
-                log.info("Month {} already exists, skipping", monthStr);
-            } else {
-                SalesForecastConfig config = new SalesForecastConfig();
-                config.setMonth(monthStr);
-                config.setAutoCloseDay(day);
-                config.setIsClosed(false);
-                config.setCreatedAt(LocalDateTime.now());
-                config.setUpdatedAt(LocalDateTime.now());
-                try {
-                    repository.save(config);
-                    createdMonths.add(monthStr);
-                    log.info("Created forecast config for month {}", monthStr);
-                } catch (DataIntegrityViolationException e) {
-                    skippedMonths.add(monthStr);
-                    log.warn("Duplicate month {} detected during save, skipping", monthStr);
-                }
-            }
-            current = current.plusMonths(1);
+        try {
+            SalesForecastConfig saved = repository.save(config);
+            log.info("Created forecast config for month {}", formattedMonth);
+            return ConfigResponse.fromEntity(saved);
+        } catch (DataIntegrityViolationException e) {
+            throw new DuplicateMonthException("Month already exists: " + formattedMonth);
         }
-
-        if (createdMonths.isEmpty() && !skippedMonths.isEmpty()) {
-            throw new DuplicateMonthException("All months already exist: " + skippedMonths);
-        }
-
-        return new CreateMonthsResponse(createdMonths.size(), createdMonths);
     }
 
     @Transactional(readOnly = true)
     public List<ConfigResponse> listAll() {
         return repository.findAllByOrderByMonthDesc().stream()
-                .map(ConfigResponse::fromEntity)
+                .map(c -> {
+                    ConfigResponse r = ConfigResponse.fromEntity(c);
+                    r.setActiveReopenCount(windowRepository.countByMonthAndEndedAtIsNull(c.getMonth()));
+                    return r;
+                })
                 .toList();
     }
 
     @Transactional
-    public ConfigResponse updateConfig(Integer id, UpdateConfigRequest request) {
+    public ConfigResponse updateConfig(Integer id, UpdateConfigRequest request, Long userId) {
         SalesForecastConfig config = repository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException(
                         "Forecast config not found with id: " + id));
 
-        if (request.getAutoCloseDay() != null) {
-            if (request.getAutoCloseDay() < 1 || request.getAutoCloseDay() > 31) {
-                throw new IllegalArgumentException(
-                        "auto_close_day must be between 1 and 31");
-            }
-            config.setAutoCloseDay(request.getAutoCloseDay());
+        if (request.getAutoCloseAt() != null) {
+            config.setAutoCloseAt(parseDateTime(request.getAutoCloseAt()));
         }
 
+        boolean newlyClosed = false;
         if (request.getIsClosed() != null) {
             boolean wasClosed = Boolean.TRUE.equals(config.getIsClosed());
             boolean nowClosed = request.getIsClosed();
-
             if (!wasClosed && nowClosed) {
                 config.setIsClosed(true);
                 config.setClosedAt(LocalDateTime.now());
+                newlyClosed = true;
             } else if (wasClosed && !nowClosed) {
                 throw new IllegalArgumentException("已結束新增的月份無法重新開放");
             }
@@ -117,6 +106,9 @@ public class SalesForecastConfigService {
         config.setUpdatedAt(LocalDateTime.now());
         SalesForecastConfig saved = repository.save(config);
 
+        if (newlyClosed) {
+            formLogService.record(saved.getMonth(), null, FormLogAction.MANUAL_CLOSE, userId, "生管手動結束新增設定");
+        }
         if (Boolean.TRUE.equals(saved.getIsClosed())) {
             try {
                 formSummaryService.createFormVersion1Snapshot(saved.getMonth(), saved);
@@ -127,26 +119,37 @@ public class SalesForecastConfigService {
         return ConfigResponse.fromEntity(saved);
     }
 
+    /** 排程每分鐘呼叫：關閉截止時間（台灣時間）已到的月份 */
     @Transactional
-    public int autoCloseMatchingMonths(int currentDay) {
-        List<SalesForecastConfig> configs =
-                repository.findByIsClosedFalseAndAutoCloseDay(currentDay);
-
-        LocalDateTime now = LocalDateTime.now();
-        for (SalesForecastConfig config : configs) {
+    public int autoCloseDue() {
+        LocalDateTime now = LocalDateTime.now(clock);
+        List<SalesForecastConfig> due = repository.findByIsClosedFalseAndAutoCloseAtLessThanEqual(now);
+        int closedCount = 0;
+        for (SalesForecastConfig config : due) {
             config.setIsClosed(true);
-            config.setClosedAt(now);
-            config.setUpdatedAt(now);
+            // closed_at 沿用既有寫法（前端以 UTC 轉台灣時間顯示）
+            config.setClosedAt(LocalDateTime.now());
+            config.setUpdatedAt(LocalDateTime.now());
             SalesForecastConfig saved = repository.save(config);
-            log.info("Auto-closed month {} (auto_close_day={})", saved.getMonth(), currentDay);
+            closedCount++;
+            formLogService.record(saved.getMonth(), null, FormLogAction.AUTO_CLOSE, null,
+                    "到達截止時間 " + saved.getAutoCloseAt().format(DISPLAY));
+            log.info("Auto-closed month {} (auto_close_at={})", saved.getMonth(), saved.getAutoCloseAt());
             try {
                 formSummaryService.createFormVersion1Snapshot(saved.getMonth(), saved);
             } catch (Exception ex) {
                 log.warn("Failed to create form version 1 snapshot for month {}: {}", saved.getMonth(), ex.getMessage());
             }
         }
+        return closedCount;
+    }
 
-        return configs.size();
+    public static LocalDateTime parseDateTime(String value) {
+        try {
+            return LocalDateTime.parse(value);
+        } catch (Exception e) {
+            throw new IllegalArgumentException("autoCloseAt format must be YYYY-MM-DDTHH:mm");
+        }
     }
 
     private YearMonth parseMonth(String monthStr) {

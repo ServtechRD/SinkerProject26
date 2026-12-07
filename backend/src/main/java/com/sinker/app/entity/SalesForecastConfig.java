@@ -14,8 +14,8 @@ public class SalesForecastConfig {
     @Column(nullable = false, unique = true, length = 7)
     private String month;
 
-    @Column(name = "auto_close_day", nullable = false)
-    private Integer autoCloseDay = 10;
+    @Column(name = "auto_close_at", nullable = false)
+    private LocalDateTime autoCloseAt;
 
     @Column(name = "is_closed", nullable = false)
     private Boolean isClosed = false;
@@ -35,8 +35,8 @@ public class SalesForecastConfig {
     public String getMonth() { return month; }
     public void setMonth(String month) { this.month = month; }
 
-    public Integer getAutoCloseDay() { return autoCloseDay; }
-    public void setAutoCloseDay(Integer autoCloseDay) { this.autoCloseDay = autoCloseDay; }
+    public LocalDateTime getAutoCloseAt() { return autoCloseAt; }
+    public void setAutoCloseAt(LocalDateTime autoCloseAt) { this.autoCloseAt = autoCloseAt; }
 
     public Boolean getIsClosed() { return isClosed; }
     public void setIsClosed(Boolean isClosed) { this.isClosed = isClosed; }

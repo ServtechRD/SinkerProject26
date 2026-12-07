@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
-import { listConfigs } from '../../api/forecastConfig'
+import { listConfigs, getEditStatus } from '../../api/forecastConfig'
+import ForecastEditStatusBanner, { PlannerQtyCell } from '../../components/forecast/ForecastEditStatusBanner'
 import {
   uploadForecast,
   downloadTemplate,
@@ -64,7 +65,7 @@ function escapeCsvCell(val) {
 
 function downloadDefaultForecastTemplate(channel) {
   const BOM = '\uFEFF'
-  const headers = ['中類名稱', '貨品規格', '品號', '品名', '庫位', '箱數小計']
+  const headers = ['中類名稱', '貨品規格', '品號', '品名', '庫位', '箱數小計', '備註']
   const csv = BOM + headers.join(',') + '\r\n'
   const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' })
   const url = window.URL.createObjectURL(blob)
@@ -78,7 +79,7 @@ function downloadDefaultForecastTemplate(channel) {
 }
 
 function downloadForecastCsv(data, filename) {
-  const headers = ['中類名稱', '貨品規格', '品號', '品名', '庫位', '箱數小計']
+  const headers = ['中類名稱', '貨品規格', '品號', '品名', '庫位', '箱數小計', '備註']
   const rows = data.map((item) => [
     item.category ?? '',
     item.spec ?? '',
@@ -86,6 +87,7 @@ function downloadForecastCsv(data, filename) {
     (item.product_name ?? item.productName) ?? '',
     (item.warehouse_location ?? item.warehouseLocation) ?? '',
     item.quantity ?? '',
+    item.remark ?? '',
   ])
   const csvContent = [
     headers.map(escapeCsvCell).join(','),
@@ -157,7 +159,17 @@ export default function ForecastUploadPage() {
     : VALID_CHANNELS.filter((ch) => userChannels.includes(ch))
 
   const selectedConfig = configs.find((c) => c.month === selectedMonth)
-  const isMonthOpen = selectedConfig && !selectedConfig.isClosed
+  const [editStatus, setEditStatus] = useState(null)
+  // 查詢後以後端判斷（含補登）為準；查詢前沿用月份設定
+  const isMonthOpen = editStatus ? editStatus.status !== 'CLOSED' : Boolean(selectedConfig && !selectedConfig.isClosed)
+  const showPlanner = Boolean(editStatus?.plannerQuantities)
+
+  // 請求序號：切換月份或通路時遞增，讓尚未回來的舊查詢失效
+  const editStatusSeq = useRef(0)
+  useEffect(() => {
+    editStatusSeq.current += 1
+    setEditStatus(null)
+  }, [selectedMonth, selectedChannel])
   const isOwnerOfChannel = canViewAllChannels || userChannels.includes(selectedChannel)
 
   const canUploadSection = isOwnerOfChannel && selectedMonth && selectedChannel && isMonthOpen
@@ -204,6 +216,10 @@ export default function ForecastUploadPage() {
     setEditingNewVersion(false)
     setNewVersionVersion('')
     setLoadingQuery(true)
+    const seq = ++editStatusSeq.current
+    getEditStatus(selectedMonth, selectedChannel)
+      .then((s) => { if (seq === editStatusSeq.current) setEditStatus(s) })
+      .catch(() => { if (seq === editStatusSeq.current) setEditStatus(null) })
     setVersions([])
     setSelectedVersion('')
     setForecastData([])
@@ -311,6 +327,8 @@ export default function ForecastUploadPage() {
     } catch (err) {
       if (err.response?.data?.details && Array.isArray(err.response.data.details)) {
         toast.error(err.response.data.details.join('; '))
+      } else if (err.response?.data?.message) {
+        toast.error(err.response.data.message)
       } else if (err.response?.data?.error) {
         toast.error(err.response.data.error)
       } else {
@@ -346,7 +364,7 @@ export default function ForecastUploadPage() {
       await fetchResultList()
       cancelEditing()
     } catch (err) {
-      toast.error(err.response?.data?.error || '儲存失敗，請重試')
+      toast.error(err.response?.data?.message || err.response?.data?.error || '儲存失敗，請重試')
     } finally {
       setSavingEdit(false)
     }
@@ -421,7 +439,7 @@ export default function ForecastUploadPage() {
       setNewVersionVersion('')
       await runQuery()
     } catch (err) {
-      toast.error(err.response?.data?.error || '儲存失敗')
+      toast.error(err.response?.data?.message || err.response?.data?.error || '儲存失敗')
     } finally {
       setSavingVersionReason(false)
     }
@@ -436,7 +454,7 @@ export default function ForecastUploadPage() {
       setNewVersionVersion('')
       await runQuery()
     } catch (err) {
-      toast.error(err.response?.data?.error || '取消失敗')
+      toast.error(err.response?.data?.message || err.response?.data?.error || '取消失敗')
     }
   }
 
@@ -593,6 +611,7 @@ export default function ForecastUploadPage() {
             )}
           </section>
 
+          <ForecastEditStatusBanner status={editStatus} month={selectedMonth} />
           {/* Block 3: 上傳結果 */}
           <section className="upload-block upload-block--result">
             <h2 className="upload-block-title">上傳結果</h2>
@@ -661,6 +680,8 @@ export default function ForecastUploadPage() {
                                 <th>品名</th>
                                 <th>庫位</th>
                                 <th className="align-right">箱數小計</th>
+                                {showPlanner && <th className="align-right">生管最新版數量</th>}
+                                <th>備註</th>
                                 {canEditResult && <th className="actions-cell">編輯</th>}
                               </tr>
                             </thead>
@@ -699,6 +720,8 @@ export default function ForecastUploadPage() {
                                         </span>
                                       )}
                                     </td>
+                                    {showPlanner && <PlannerQtyCell item={item} planner={editStatus.plannerQuantities} />}
+                                    <td>{item.remark || '-'}</td>
                                     {canEditResult && (
                                       <td className="actions-cell">
                                         {isEditing ? (

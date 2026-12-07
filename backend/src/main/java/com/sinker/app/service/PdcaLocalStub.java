@@ -16,11 +16,7 @@ public final class PdcaLocalStub {
     private static final DateTimeFormatter FORMATTER = DateTimeFormatter.ofPattern("yyyy-MM-dd");
 
     private static final String[][] MOCK_MATERIALS = {
-            {"AA08C", "關華豆膠(LF20)/25kg/包", "KG"},
-            {"BA12D", "玉米澱粉/20kg/包", "KG"},
-            {"CC05A", "乳化劑E471/10kg/箱", "KG"},
-            {"DD15B", "葡萄糖漿/25kg/桶", "KG"},
-            {"EE08C", "食用色素黃5號/1kg/瓶", "KG"}
+            {"AA08C", "關華豆膠(LF20)/25kg/包", "KG"}
     };
 
     private PdcaLocalStub() {
@@ -40,8 +36,7 @@ public final class PdcaLocalStub {
         List<PdcaResponse.MaterialItem> materials = new ArrayList<>();
 
         for (PdcaRequest.ScheduleItem scheduleItem : request.getSchedule()) {
-            LocalDate demandDate = LocalDate.parse(scheduleItem.getDemandDate());
-            LocalDate materialDemandDate = demandDate.minusDays(7);
+            LocalDate materialDemandDate = LocalDate.parse(scheduleItem.getDemandDate());
 
             for (int i = 0; i < 3; i++) {
                 String[] materialData = MOCK_MATERIALS[i % MOCK_MATERIALS.length];
@@ -57,7 +52,9 @@ public final class PdcaLocalStub {
                         materialDemandDate.format(FORMATTER),
                         Math.round(expectedDelivery * 100.0) / 100.0,
                         Math.round(demandQty * 100.0) / 100.0,
-                        Math.round(estimatedInventory * 100.0) / 100.0
+                        Math.round(estimatedInventory * 100.0) / 100.0,
+                        null,
+                        null
                 ));
             }
         }
@@ -81,7 +78,9 @@ public final class PdcaLocalStub {
                     base.plusDays(i).format(FORMATTER),
                     Math.round(expectedDelivery * 100.0) / 100.0,
                     Math.round(demandQty * 100.0) / 100.0,
-                    Math.round(estimatedInventory * 100.0) / 100.0
+                    Math.round(estimatedInventory * 100.0) / 100.0,
+                    null,
+                    null
             ));
         }
         return new PdcaResponse(materials);

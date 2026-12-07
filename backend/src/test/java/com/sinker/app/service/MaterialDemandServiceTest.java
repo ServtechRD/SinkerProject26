@@ -47,9 +47,6 @@ class MaterialDemandServiceTest {
     @Mock
     private ErpPurchaseOrderService erpPurchaseOrderService;
 
-    @Mock
-    private PdcaIntegrationService pdcaIntegrationService;
-
     @InjectMocks
     private MaterialDemandService materialDemandService;
 
@@ -59,34 +56,34 @@ class MaterialDemandServiceTest {
         LocalDate weekStart = LocalDate.of(2026, 2, 17);
         String factory = "F1";
 
-        MaterialDemandDTO dto1 = new MaterialDemandDTO();
-        dto1.setId(1);
-        dto1.setWeekStart(weekStart);
-        dto1.setFactory(factory);
-        dto1.setMaterialCode("M001");
-        dto1.setMaterialName("原料A");
-        dto1.setUnit("kg");
-        dto1.setLastPurchaseDate(LocalDate.of(2026, 2, 10));
-        dto1.setDemandDate(LocalDate.of(2026, 2, 20));
-        dto1.setExpectedDelivery(new BigDecimal("100.50"));
-        dto1.setDemandQuantity(new BigDecimal("500.00"));
-        dto1.setEstimatedInventory(new BigDecimal("50.25"));
+        MaterialDemand entity1 = new MaterialDemand();
+        entity1.setId(1);
+        entity1.setWeekStart(weekStart);
+        entity1.setFactory(factory);
+        entity1.setMaterialCode("M001");
+        entity1.setMaterialName("原料A");
+        entity1.setUnit("kg");
+        entity1.setLastPurchaseDate(LocalDate.of(2026, 2, 10));
+        entity1.setDemandDate(LocalDate.of(2026, 2, 20));
+        entity1.setExpectedDelivery(new BigDecimal("100.50"));
+        entity1.setDemandQuantity(new BigDecimal("500.00"));
+        entity1.setEstimatedInventory(new BigDecimal("50.25"));
 
-        MaterialDemandDTO dto2 = new MaterialDemandDTO();
-        dto2.setId(2);
-        dto2.setWeekStart(weekStart);
-        dto2.setFactory(factory);
-        dto2.setMaterialCode("M002");
-        dto2.setMaterialName("原料B");
-        dto2.setUnit("pcs");
-        dto2.setLastPurchaseDate(null);
-        dto2.setDemandDate(LocalDate.of(2026, 2, 22));
-        dto2.setExpectedDelivery(new BigDecimal("0.00"));
-        dto2.setDemandQuantity(new BigDecimal("1000.00"));
-        dto2.setEstimatedInventory(new BigDecimal("0.00"));
+        MaterialDemand entity2 = new MaterialDemand();
+        entity2.setId(2);
+        entity2.setWeekStart(weekStart);
+        entity2.setFactory(factory);
+        entity2.setMaterialCode("M002");
+        entity2.setMaterialName("原料B");
+        entity2.setUnit("pcs");
+        entity2.setLastPurchaseDate(null);
+        entity2.setDemandDate(LocalDate.of(2026, 2, 22));
+        entity2.setExpectedDelivery(new BigDecimal("0.00"));
+        entity2.setDemandQuantity(new BigDecimal("1000.00"));
+        entity2.setEstimatedInventory(new BigDecimal("0.00"));
 
-        when(pdcaIntegrationService.syncMaterialDemandFromPdca(weekStart, factory))
-                .thenReturn(Arrays.asList(dto1, dto2));
+        when(materialDemandRepository.findByWeekStartAndFactoryOrderByMaterialCodeAsc(weekStart, factory))
+                .thenReturn(Arrays.asList(entity1, entity2));
 
         // Act
         List<MaterialDemandDTO> results = materialDemandService.queryMaterialDemand(weekStart, factory);
@@ -113,7 +110,8 @@ class MaterialDemandServiceTest {
         assertEquals("M002", out2.getMaterialCode());
         assertNull(out2.getLastPurchaseDate());
 
-        verify(pdcaIntegrationService, times(1)).syncMaterialDemandFromPdca(weekStart, factory);
+        verify(materialDemandRepository, times(1))
+                .findByWeekStartAndFactoryOrderByMaterialCodeAsc(weekStart, factory);
     }
 
     @Test
@@ -122,7 +120,7 @@ class MaterialDemandServiceTest {
         LocalDate weekStart = LocalDate.of(2026, 12, 31);
         String factory = "F999";
 
-        when(pdcaIntegrationService.syncMaterialDemandFromPdca(weekStart, factory))
+        when(materialDemandRepository.findByWeekStartAndFactoryOrderByMaterialCodeAsc(weekStart, factory))
                 .thenReturn(Arrays.asList());
 
         // Act
@@ -132,7 +130,8 @@ class MaterialDemandServiceTest {
         assertNotNull(results);
         assertEquals(0, results.size());
 
-        verify(pdcaIntegrationService, times(1)).syncMaterialDemandFromPdca(weekStart, factory);
+        verify(materialDemandRepository, times(1))
+                .findByWeekStartAndFactoryOrderByMaterialCodeAsc(weekStart, factory);
     }
 
     @Test
@@ -148,7 +147,12 @@ class MaterialDemandServiceTest {
         MaterialDemandDTO out = materialDemandService.update(10, dto);
 
         assertEquals(new BigDecimal("9"), out.getPurchaseQuantity());
-        verify(jdbcTemplate).update(contains("material_demand_pending_confirm"), eq(entity.getWeekStart()), eq("F1"));
+        verify(jdbcTemplate).update(
+                contains("material_demand_pending_confirm"),
+                eq(entity.getWeekStart()),
+                eq("F1"),
+                eq(MaterialDemandService.REVIEW_STATUS_PENDING),
+                eq(MaterialDemandService.REVIEW_STATUS_PENDING));
         verify(pdcaRecomputeService).recomputeAsync(entity.getWeekStart(), "F1");
     }
 
@@ -192,6 +196,12 @@ class MaterialDemandServiceTest {
                     && "F1".equals(list.get(0).getFactory());
         }));
         verify(pdcaRecomputeService).recomputeAsync(weekStart, factory);
+        verify(jdbcTemplate).update(
+                contains("material_demand_pending_confirm"),
+                eq(weekStart),
+                eq(factory),
+                eq(MaterialDemandService.REVIEW_STATUS_PENDING),
+                eq(MaterialDemandService.REVIEW_STATUS_PENDING));
     }
 
     @Test
@@ -201,8 +211,9 @@ class MaterialDemandServiceTest {
     }
 
     @Test
-    void getPendingConfirm_mapsResultSetRows() throws Exception {
-        when(jdbcTemplate.query(anyString(), any(org.springframework.jdbc.core.RowMapper.class)))
+    void getPendingConfirmForRole_admin_mapsResultSetRows() throws Exception {
+        when(jdbcTemplate.query(anyString(), any(org.springframework.jdbc.core.RowMapper.class),
+                eq(MaterialDemandService.REVIEW_STATUS_PENDING)))
                 .thenAnswer(invocation -> {
                     @SuppressWarnings("unchecked")
                     org.springframework.jdbc.core.RowMapper<MaterialDemandPendingConfirmItemDTO> mapper =
@@ -210,16 +221,38 @@ class MaterialDemandServiceTest {
                     ResultSet rs = mock(ResultSet.class);
                     when(rs.getObject("week_start", LocalDate.class)).thenReturn(LocalDate.of(2026, 2, 17));
                     when(rs.getString("factory")).thenReturn("F1");
+                    when(rs.getInt("status")).thenReturn(0);
                     when(rs.getTimestamp("updated_at")).thenReturn(Timestamp.valueOf(LocalDateTime.of(2026, 2, 17, 10, 0)));
                     return List.of(mapper.mapRow(rs, 0));
                 });
 
-        List<MaterialDemandPendingConfirmItemDTO> result = materialDemandService.getPendingConfirm();
+        List<MaterialDemandPendingConfirmItemDTO> result = materialDemandService.getPendingConfirmForRole("admin");
 
         assertEquals(1, result.size());
         assertEquals(LocalDate.of(2026, 2, 17), result.get(0).getWeekStart());
         assertEquals("F1", result.get(0).getFactory());
+        assertEquals(Integer.valueOf(0), result.get(0).getStatus());
         assertEquals(LocalDateTime.of(2026, 2, 17, 10, 0), result.get(0).getUpdatedAt());
+    }
+
+    @Test
+    void getPendingConfirmForRole_procurement_queriesApprovedAndRejected() {
+        when(jdbcTemplate.query(anyString(), any(org.springframework.jdbc.core.RowMapper.class),
+                eq(MaterialDemandService.REVIEW_STATUS_APPROVED),
+                eq(MaterialDemandService.REVIEW_STATUS_REJECTED)))
+                .thenReturn(List.of());
+
+        materialDemandService.getPendingConfirmForRole("procurement");
+
+        verify(jdbcTemplate).query(contains("status IN (?, ?)"),
+                any(org.springframework.jdbc.core.RowMapper.class),
+                eq(MaterialDemandService.REVIEW_STATUS_APPROVED),
+                eq(MaterialDemandService.REVIEW_STATUS_REJECTED));
+    }
+
+    @Test
+    void getPendingConfirmForRole_unknownRole_returnsEmpty() {
+        assertTrue(materialDemandService.getPendingConfirmForRole("sales").isEmpty());
     }
 
     @Test
@@ -227,9 +260,13 @@ class MaterialDemandServiceTest {
         when(jdbcTemplate.query(anyString(), any(org.springframework.jdbc.core.RowMapper.class), any(), any()))
                 .thenAnswer(invocation -> {
                     @SuppressWarnings("unchecked")
-                    org.springframework.jdbc.core.RowMapper<LocalDateTime> mapper = invocation.getArgument(1);
+                    org.springframework.jdbc.core.RowMapper<MaterialDemandPendingConfirmItemDTO> mapper =
+                            invocation.getArgument(1);
                     ResultSet rs = mock(ResultSet.class);
-                    when(rs.getTimestamp(1)).thenReturn(Timestamp.valueOf(LocalDateTime.of(2026, 2, 17, 11, 0)));
+                    when(rs.getObject("week_start", LocalDate.class)).thenReturn(LocalDate.of(2026, 2, 17));
+                    when(rs.getString("factory")).thenReturn("F1");
+                    when(rs.getTimestamp("updated_at")).thenReturn(Timestamp.valueOf(LocalDateTime.of(2026, 2, 17, 11, 0)));
+                    when(rs.getInt("status")).thenReturn(0);
                     return List.of(mapper.mapRow(rs, 0));
                 });
 
@@ -245,24 +282,43 @@ class MaterialDemandServiceTest {
                 .thenReturn(List.of());
         assertTrue(materialDemandService.getLastEditSavedAt(LocalDate.of(2026, 2, 17), "F1").isEmpty());
 
+        MaterialDemandPendingConfirmItemDTO nullTime = new MaterialDemandPendingConfirmItemDTO();
+        nullTime.setUpdatedAt(null);
+        nullTime.setStatus(0);
         when(jdbcTemplate.query(anyString(), any(org.springframework.jdbc.core.RowMapper.class), any(), any()))
-                .thenReturn(Arrays.asList((LocalDateTime) null));
+                .thenReturn(List.of(nullTime));
         assertTrue(materialDemandService.getLastEditSavedAt(LocalDate.of(2026, 2, 17), "F1").isEmpty());
     }
 
     @Test
     void confirmSendErp_callsErpAndClearsPending() {
         LocalDate weekStart = LocalDate.of(2026, 2, 17);
-        materialDemandService.confirmSendErp(weekStart, "F1");
-        verify(erpPurchaseOrderService).createPurchaseOrder(weekStart, "F1");
+        when(jdbcTemplate.query(contains("SELECT status"), any(org.springframework.jdbc.core.RowMapper.class), any(), any()))
+                .thenReturn(List.of(MaterialDemandService.REVIEW_STATUS_APPROVED));
+        materialDemandService.confirmSendErp(weekStart, "F1", "V001");
+        verify(erpPurchaseOrderService).createPurchaseOrder(weekStart, "F1", "V001");
         verify(jdbcTemplate).update(contains("DELETE FROM material_demand_pending_confirm"), eq(weekStart), eq("F1"));
+    }
+
+    @Test
+    void confirmSendErp_wrongStatus_skipsErp() {
+        LocalDate weekStart = LocalDate.of(2026, 2, 17);
+        when(jdbcTemplate.query(contains("SELECT status"), any(org.springframework.jdbc.core.RowMapper.class), any(), any()))
+                .thenReturn(List.of(MaterialDemandService.REVIEW_STATUS_PENDING));
+        assertThrows(IllegalArgumentException.class, () -> materialDemandService.confirmSendErp(weekStart, "F1", "V001"));
+        verify(erpPurchaseOrderService, never()).createPurchaseOrder(any(), any(), any());
     }
 
     @Test
     void markPendingConfirm_executesUpsert() {
         LocalDate weekStart = LocalDate.of(2026, 2, 17);
         materialDemandService.markPendingConfirm(weekStart, "F1");
-        verify(jdbcTemplate).update(contains("INSERT INTO material_demand_pending_confirm"), eq(weekStart), eq("F1"));
+        verify(jdbcTemplate).update(
+                contains("INSERT INTO material_demand_pending_confirm"),
+                eq(weekStart),
+                eq("F1"),
+                eq(MaterialDemandService.REVIEW_STATUS_PENDING),
+                eq(MaterialDemandService.REVIEW_STATUS_PENDING));
     }
 
     @Test

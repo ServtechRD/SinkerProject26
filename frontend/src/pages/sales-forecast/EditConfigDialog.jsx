@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react'
 import { updateConfig } from '../../api/forecastConfig'
 import { useToast } from '../../components/Toast'
 import ConfirmDialog from '../../components/ConfirmDialog'
+import { toDateTimeLocalValue } from '../../utils/dateTime'
 import './ForecastConfig.css'
 
 /** 設定檔 YYYYMM → 顯示用 YYYY-MM */
@@ -15,7 +16,7 @@ function formatOpenMonthLabel(monthStr) {
 
 export default function EditConfigDialog({ open, config, onClose, onSuccess }) {
   const toast = useToast()
-  const [autoCloseDay, setAutoCloseDay] = useState('')
+  const [autoCloseAt, setAutoCloseAt] = useState('')
   const [isClosed, setIsClosed] = useState(false)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
@@ -23,7 +24,7 @@ export default function EditConfigDialog({ open, config, onClose, onSuccess }) {
 
   useEffect(() => {
     if (config) {
-      setAutoCloseDay(String(config.autoCloseDay ?? ''))
+      setAutoCloseAt(toDateTimeLocalValue(config.autoCloseAt))
       setIsClosed(!!config.isClosed)
       setError('')
       setCloseConfirmOpen(false)
@@ -35,14 +36,13 @@ export default function EditConfigDialog({ open, config, onClose, onSuccess }) {
   const openMonthLabel = formatOpenMonthLabel(config.month)
   const closeConfirmMessage = `確定要結束新增設定 ${openMonthLabel} 表單嗎？關閉表單後業務同仁就無法再編輯。`
 
-  const dayNum = parseInt(autoCloseDay, 10)
-  const dayValid = autoCloseDay !== '' && !isNaN(dayNum) && dayNum >= 1 && dayNum <= 31
-  const dayError = autoCloseDay !== '' && !dayValid ? '自動結束新增設定日期需為 1-31' : ''
+  const dateValid = autoCloseAt !== ''
+  const dateError = !dateValid && autoCloseAt !== '' ? '請選擇有效日期' : ''
 
   const hasChanges =
-    (dayValid && dayNum !== config.autoCloseDay) || isClosed !== !!config.isClosed
+    (dateValid && autoCloseAt !== toDateTimeLocalValue(config.autoCloseAt)) || isClosed !== !!config.isClosed
 
-  const canSubmit = !loading && dayValid && !dayError && hasChanges
+  const canSubmit = !loading && dateValid && !dateError && hasChanges
 
   async function handleSubmit(e) {
     e.preventDefault()
@@ -51,7 +51,7 @@ export default function EditConfigDialog({ open, config, onClose, onSuccess }) {
     setError('')
     try {
       await updateConfig(config.id, {
-        autoCloseDay: dayNum,
+        autoCloseAt,
         isClosed,
       })
       toast.success('設定已更新')
@@ -121,19 +121,16 @@ export default function EditConfigDialog({ open, config, onClose, onSuccess }) {
             />
           </div>
           <div className="fc-dialog-field">
-            <label htmlFor="editAutoCloseDay">自動結束新增設定日期</label>
+            <label htmlFor="editAutoCloseAt">自動結束新增設定時間</label>
             <input
-              id="editAutoCloseDay"
-              className={`form-input${dayError ? ' error' : ''}`}
-              type="number"
-              min={1}
-              max={31}
-              value={autoCloseDay}
-              onChange={(e) => setAutoCloseDay(e.target.value)}
+              id="editAutoCloseAt"
+              className={`form-input${dateError ? ' error' : ''}`}
+              type="datetime-local"
+              value={autoCloseAt}
+              onChange={(e) => setAutoCloseAt(e.target.value)}
               disabled={loading}
             />
-            {dayError && <div className="form-error">{dayError}</div>}
-            <div className="form-hint">輸入 1-31 的數字</div>
+            {dateError && <div className="form-error">{dateError}</div>}
           </div>
           <div className="fc-switch-row">
             <label htmlFor="editIsClosed">結束新增設定</label>
@@ -149,7 +146,7 @@ export default function EditConfigDialog({ open, config, onClose, onSuccess }) {
             </label>
           </div>
           {config.isClosed && (
-            <div className="form-hint">已結束新增設定，無法再開放；仍可修改自動結束新增設定日期。</div>
+            <div className="form-hint">已結束新增設定，無法再開放；需要業務再填請到明細頁「開放補登」。</div>
           )}
           <div className="dialog-actions">
             <button

@@ -1,6 +1,7 @@
 package com.sinker.app.service;
 
 import com.sinker.app.dto.forecast.*;
+import com.sinker.app.entity.FormLogAction;
 import com.sinker.app.entity.GiftSalesForecast;
 import com.sinker.app.entity.SalesForecast;
 import com.sinker.app.entity.SalesForecastConfig;
@@ -15,6 +16,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -23,17 +25,21 @@ import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.TreeMap;
 
 @Service
 public class FormSummaryService {
 
     private static final Logger log = LoggerFactory.getLogger(FormSummaryService.class);
-    private static final List<String> CHANNEL_ORDER = List.of(
+    public static final List<String> CHANNEL_ORDER = List.of(
             "PX + 大全聯", "家樂福", "愛買", "7-11", "全家", "Ok+萊爾富",
             "好市多", "楓康", "美聯社", "康是美", "電商", "市面經銷");
 
@@ -42,17 +48,20 @@ public class FormSummaryService {
     private final SalesForecastConfigRepository configRepository;
     private final SalesForecastFormVersionRepository formVersionRepository;
     private final GiftSalesForecastRepository giftForecastRepository;
+    private final FormLogService formLogService;
 
     public FormSummaryService(SalesForecastRepository forecastRepository,
                               SalesForecastVersionReasonRepository versionReasonRepository,
                               SalesForecastConfigRepository configRepository,
                               SalesForecastFormVersionRepository formVersionRepository,
-                              GiftSalesForecastRepository giftForecastRepository) {
+                              GiftSalesForecastRepository giftForecastRepository,
+                              FormLogService formLogService) {
         this.forecastRepository = forecastRepository;
         this.versionReasonRepository = versionReasonRepository;
         this.configRepository = configRepository;
         this.formVersionRepository = formVersionRepository;
         this.giftForecastRepository = giftForecastRepository;
+        this.formLogService = formLogService;
     }
 
     /**
@@ -127,9 +136,11 @@ public class FormSummaryService {
             qtyByChannel[i] = new LinkedHashMap<>();
         }
         Map<String, FormSummaryRowDTO> keyToRow = new TreeMap<>();
+        Map<String, Map<String, String>> remarksByKey = new LinkedHashMap<>();
         for (SalesForecast r : currentRows) {
             String pk = productKey(r);
             keyToRow.putIfAbsent(pk, rowFrom(r));
+            collectRemark(remarksByKey, pk, r.getChannel(), r.getRemark());
             int chIdx = CHANNEL_ORDER.indexOf(r.getChannel());
             if (chIdx >= 0) qtyByChannel[chIdx].put(pk, r.getQuantity());
         }
@@ -166,6 +177,7 @@ public class FormSummaryService {
                     String pk = productKeyGift(g);
                     giftQtyByChannel[chIdx].put(pk, g.getQuantity());
                     keyToRow.putIfAbsent(pk, rowFromGift(g));
+                    collectRemark(remarksByKey, pk, channel, g.getRemark());
                 }
             }
         }
@@ -196,6 +208,7 @@ public class FormSummaryService {
                 cells.add(cell);
             }
             row.setChannelCells(cells);
+            row.setRemarks(toRemarkList(remarksByKey.get(pk), month));
             rows.add(row);
         }
         rows.sort((a, b) -> {
@@ -244,6 +257,7 @@ public class FormSummaryService {
         formVersionRepository.save(v1);
 
         Map<String, FormSummaryRowDTO> keyToRow = new TreeMap<>();
+        Map<String, Map<String, String>> remarksByKey = new LinkedHashMap<>();
         Map<String, BigDecimal>[] qtyByChannel = new Map[CHANNEL_ORDER.size()];
         for (int i = 0; i < CHANNEL_ORDER.size(); i++) {
             qtyByChannel[i] = new LinkedHashMap<>();
@@ -257,6 +271,7 @@ public class FormSummaryService {
                 for (SalesForecast r : salesRows) {
                     String pk = productKey(r);
                     keyToRow.putIfAbsent(pk, rowFrom(r));
+                    collectRemark(remarksByKey, pk, channel, r.getRemark());
                     qtyByChannel[chIdx].put(pk, r.getQuantity());
                 }
             }
@@ -264,49 +279,60 @@ public class FormSummaryService {
             for (GiftSalesForecast g : giftRows) {
                 String pk = productKeyGift(g);
                 keyToRow.putIfAbsent(pk, rowFromGift(g));
+                collectRemark(remarksByKey, pk, channel, g.getRemark());
                 BigDecimal existing = qtyByChannel[chIdx].getOrDefault(pk, BigDecimal.ZERO);
                 qtyByChannel[chIdx].put(pk, existing.add(g.getQuantity()));
             }
         }
 
-        String versionLabel = "form_v1";
+        int inserted = writeFormVersionRows(month, 1, keyToRow, remarksByKey, Arrays.asList(qtyByChannel), false, now);
+        log.info("Created form version 1 snapshot for month {}, {} rows", month, inserted);
+    }
+
+    /** 依「通路 × 品項」寫入一個表單版本的所有資料列，回傳寫入筆數 */
+    private int writeFormVersionRows(String month, int versionNo, Map<String, FormSummaryRowDTO> keyToRow,
+                                     Map<String, Map<String, String>> remarksByKey,
+                                     List<Map<String, BigDecimal>> qtyByChannel,
+                                     boolean isModified, LocalDateTime now) {
+        String versionLabel = "form_v" + versionNo;
         int inserted = 0;
         for (int chIdx = 0; chIdx < CHANNEL_ORDER.size(); chIdx++) {
             String channel = CHANNEL_ORDER.get(chIdx);
             for (Map.Entry<String, FormSummaryRowDTO> e : keyToRow.entrySet()) {
                 String pk = e.getKey();
                 FormSummaryRowDTO row = e.getValue();
-                BigDecimal qty = qtyByChannel[chIdx].getOrDefault(pk, BigDecimal.ZERO);
                 SalesForecast sf = new SalesForecast();
                 sf.setMonth(month);
                 sf.setChannel(channel);
                 sf.setVersion(versionLabel);
-                sf.setFormVersionNo(1);
+                sf.setFormVersionNo(versionNo);
                 sf.setWarehouseLocation(row.getWarehouseLocation());
                 sf.setCategory(row.getCategory());
                 sf.setSpec(row.getSpec());
                 sf.setProductName(row.getProductName());
                 sf.setProductCode(row.getProductCode() != null ? row.getProductCode() : "");
-                sf.setQuantity(qty);
-                sf.setRemark(row.getRemark() != null ? row.getRemark() : "");
-                sf.setIsModified(false);
+                sf.setQuantity(qtyByChannel.get(chIdx).getOrDefault(pk, BigDecimal.ZERO));
+                sf.setRemark(remarksByKey.getOrDefault(pk, Map.of()).getOrDefault(channel, ""));
+                sf.setIsModified(isModified);
                 sf.setCreatedAt(now);
                 sf.setUpdatedAt(now);
                 forecastRepository.save(sf);
                 inserted++;
             }
         }
-        log.info("Created form version 1 snapshot for month {}, {} rows", month, inserted);
+        return inserted;
     }
 
     @Transactional
-    public int saveFormSummaryVersion(String month, SaveFormSummaryVersionRequest request) {
+    public int saveFormSummaryVersion(String month, SaveFormSummaryVersionRequest request, Long userId) {
         validateMonth(month);
         SalesForecastConfig config = configRepository.findByMonth(month)
                 .orElseThrow(() -> new IllegalArgumentException("Month config not found: " + month));
         if (!Boolean.TRUE.equals(config.getIsClosed())) {
             throw new IllegalArgumentException("Month is not closed");
         }
+        // v4：修改原因選填，空白視為未填
+        String reason = StringUtils.hasText(request.getChangeReason()) ? request.getChangeReason().trim() : null;
         ensureFormVersion1Exists(month, config);
         List<SalesForecastFormVersion> existing = formVersionRepository.findByMonthOrderByVersionNoDesc(month);
         int nextNo = existing.isEmpty() ? 2 : existing.get(0).getVersionNo() + 1;
@@ -315,7 +341,7 @@ public class FormSummaryService {
         newVer.setMonth(month);
         newVer.setVersionNo(nextNo);
         newVer.setCreatedAt(LocalDateTime.now());
-        newVer.setChangeReason(request.getChangeReason());
+        newVer.setChangeReason(reason);
         formVersionRepository.save(newVer);
 
         String versionLabel = "form_v" + nextNo;
@@ -323,9 +349,22 @@ public class FormSummaryService {
         int inserted = 0;
         List<SaveFormSummaryVersionRequest.FormSummaryRowEditDTO> rows = request.getRows();
         if (rows == null) rows = List.of();
+        List<Map<String, String>> remarksByRow = new ArrayList<>();
+        for (SaveFormSummaryVersionRequest.FormSummaryRowEditDTO row : rows) {
+            Map<String, String> byChannel = new LinkedHashMap<>();
+            if (row.getRemarks() != null) {
+                for (ChannelRemarkDTO rm : row.getRemarks()) {
+                    if (rm != null && rm.getChannel() != null && StringUtils.hasText(rm.getText())) {
+                        byChannel.put(rm.getChannel(), rm.getText().trim());
+                    }
+                }
+            }
+            remarksByRow.add(byChannel);
+        }
         for (int chIdx = 0; chIdx < CHANNEL_ORDER.size(); chIdx++) {
             String channel = CHANNEL_ORDER.get(chIdx);
-            for (SaveFormSummaryVersionRequest.FormSummaryRowEditDTO row : rows) {
+            for (int rowIdx = 0; rowIdx < rows.size(); rowIdx++) {
+                SaveFormSummaryVersionRequest.FormSummaryRowEditDTO row = rows.get(rowIdx);
                 BigDecimal qty = BigDecimal.ZERO;
                 if (row.getChannelQuantities() != null && chIdx < row.getChannelQuantities().size()) {
                     BigDecimal v = row.getChannelQuantities().get(chIdx);
@@ -342,7 +381,7 @@ public class FormSummaryService {
                 sf.setProductName(row.getProductName());
                 sf.setProductCode(row.getProductCode() != null ? row.getProductCode() : "");
                 sf.setQuantity(qty);
-                sf.setRemark(row.getRemark() != null ? row.getRemark() : "");
+                sf.setRemark(remarksByRow.get(rowIdx).getOrDefault(channel, ""));
                 sf.setIsModified(true);
                 sf.setCreatedAt(now);
                 sf.setUpdatedAt(now);
@@ -351,7 +390,87 @@ public class FormSummaryService {
             }
         }
         log.info("Saved form summary version {} for month {}, {} rows", nextNo, month, inserted);
+        formLogService.record(month, null, FormLogAction.CORRECTION, userId,
+                "產生版本 " + versionLabel + (reason != null ? "；原因：" + reason : ""));
         return nextNo;
+    }
+
+    /**
+     * 補登結束合併前的基礎資料是否存在：尚無任何表單版本時合併會自動建立第 1 版快照，視為可行；
+     * 已有表單版本時，最新版本的 form_v{N} 列必須存在，否則未補登通路合併後數量會歸零。
+     */
+    @Transactional(readOnly = true)
+    public boolean hasReopenBase(String month) {
+        List<SalesForecastFormVersion> versions = formVersionRepository.findByMonthOrderByVersionNoDesc(month);
+        return versions.isEmpty()
+                || forecastRepository.existsByMonthAndVersion(month, "form_v" + versions.get(0).getVersionNo());
+    }
+
+    /**
+     * 補登結束：以最新生管版本為底，指定通路改用業務最新上傳（銷售＋禮品），存成新版本。
+     * 同一次結束的多個通路合併成一個版本。
+     */
+    @Transactional
+    public int mergeReopenedChannels(String month, Set<String> channels, String changeReason) {
+        validateMonth(month);
+        SalesForecastConfig config = configRepository.findByMonth(month)
+                .orElseThrow(() -> new IllegalArgumentException("Month config not found: " + month));
+        ensureFormVersion1Exists(month, config);
+        int latestNo = formVersionRepository.findByMonthOrderByVersionNoDesc(month).get(0).getVersionNo();
+        String latestLabel = "form_v" + latestNo;
+        int nextNo = latestNo + 1;
+
+        Map<String, FormSummaryRowDTO> keyToRow = new TreeMap<>();
+        Map<String, Map<String, String>> remarksByKey = new LinkedHashMap<>();
+        List<Map<String, BigDecimal>> qtyByChannel = new ArrayList<>();
+        for (String channel : CHANNEL_ORDER) {
+            Map<String, BigDecimal> qty = new LinkedHashMap<>();
+            if (channels.contains(channel)) {
+                collectBusinessLatest(month, channel, keyToRow, remarksByKey, qty);
+            } else {
+                for (SalesForecast r : forecastRepository
+                        .findByMonthAndChannelAndVersionOrderByCategoryAscSpecAscProductCodeAsc(month, channel, latestLabel)) {
+                    String pk = productKey(r);
+                    keyToRow.putIfAbsent(pk, rowFrom(r));
+                    collectRemark(remarksByKey, pk, channel, r.getRemark());
+                    qty.put(pk, r.getQuantity());
+                }
+            }
+            qtyByChannel.add(qty);
+        }
+
+        LocalDateTime now = LocalDateTime.now();
+        SalesForecastFormVersion ver = new SalesForecastFormVersion();
+        ver.setMonth(month);
+        ver.setVersionNo(nextNo);
+        ver.setCreatedAt(now);
+        ver.setChangeReason(changeReason);
+        formVersionRepository.save(ver);
+
+        writeFormVersionRows(month, nextNo, keyToRow, remarksByKey, qtyByChannel, true, now);
+        log.info("Merged reopened channels {} into form version {} for month {}", channels, nextNo, month);
+        return nextNo;
+    }
+
+    /** 某通路業務最新上傳（排除 form_v*）＋禮品最新版，累加到同一品項 */
+    private void collectBusinessLatest(String month, String channel, Map<String, FormSummaryRowDTO> keyToRow,
+                                       Map<String, Map<String, String>> remarksByKey, Map<String, BigDecimal> qty) {
+        List<String> versions = forecastRepository.findDistinctBusinessVersionsByMonthAndChannel(month, channel);
+        if (!versions.isEmpty()) {
+            for (SalesForecast r : forecastRepository
+                    .findByMonthAndChannelAndVersionOrderByCategoryAscSpecAscProductCodeAsc(month, channel, versions.get(0))) {
+                String pk = productKey(r);
+                keyToRow.putIfAbsent(pk, rowFrom(r));
+                collectRemark(remarksByKey, pk, channel, r.getRemark());
+                qty.put(pk, r.getQuantity());
+            }
+        }
+        for (GiftSalesForecast g : giftForecastRepository.findLatestByMonthAndChannel(month, channel)) {
+            String pk = productKeyGift(g);
+            keyToRow.putIfAbsent(pk, rowFromGift(g));
+            collectRemark(remarksByKey, pk, channel, g.getRemark());
+            qty.put(pk, qty.getOrDefault(pk, BigDecimal.ZERO).add(g.getQuantity()));
+        }
     }
 
     private static void validateMonth(String month) {
@@ -370,6 +489,7 @@ public class FormSummaryService {
         Map<String, Map<String, BigDecimal>> channelPreviousQty = new LinkedHashMap<>();
         Map<String, String> channelRemark = new LinkedHashMap<>();
         Map<String, FormSummaryRowDTO> keyToRow = new TreeMap<>();
+        Map<String, Map<String, String>> remarksByKey = new LinkedHashMap<>();
 
         for (String channel : CHANNEL_ORDER) {
             List<String> versions = forecastRepository.findDistinctVersionsByMonthAndChannel(month, channel);
@@ -389,6 +509,7 @@ public class FormSummaryService {
                     String pk = productKey(r);
                     latestQty.put(pk, r.getQuantity());
                     keyToRow.putIfAbsent(pk, rowFrom(r));
+                    collectRemark(remarksByKey, pk, channel, r.getRemark());
                 }
                 remark = versionReasonRepository.findByMonthAndChannelAndVersion(month, channel, latestVer)
                         .map(SalesForecastVersionReason::getChangeReason)
@@ -416,6 +537,7 @@ public class FormSummaryService {
                 String pk = productKeyGift(g);
                 qtyMap.put(pk, g.getQuantity());
                 keyToRow.putIfAbsent(pk, rowFromGift(g));
+                collectRemark(remarksByKey, pk, channel, g.getRemark());
             }
             giftLatestQty.put(channel, qtyMap);
         }
@@ -438,6 +560,7 @@ public class FormSummaryService {
                 cells.add(cell);
             }
             row.setChannelCells(cells);
+            row.setRemarks(toRemarkList(remarksByKey.get(pk), month));
         }
 
         List<FormSummaryRowDTO> rows = new ArrayList<>(keyToRow.values());
@@ -472,6 +595,23 @@ public class FormSummaryService {
                 + (g.getProductCode() != null ? g.getProductCode() : "");
     }
 
+    /** 收集某品項某通路的備註；同通路銷售與禮品皆有備註時以「；」串接（相同內容不重複） */
+    private static void collectRemark(Map<String, Map<String, String>> remarksByKey, String pk, String channel, String text) {
+        if (channel == null || !StringUtils.hasText(text)) return;
+        remarksByKey.computeIfAbsent(pk, k -> new LinkedHashMap<>())
+                .merge(channel, text.trim(), (a, b) -> a.equals(b) ? a : a + "；" + b);
+    }
+
+    private static List<ChannelRemarkDTO> toRemarkList(Map<String, String> byChannel, String month) {
+        List<ChannelRemarkDTO> list = new ArrayList<>();
+        if (byChannel == null) return list;
+        for (String ch : CHANNEL_ORDER) {
+            String text = byChannel.get(ch);
+            if (text != null) list.add(new ChannelRemarkDTO(ch, month, text));
+        }
+        return list;
+    }
+
     private static FormSummaryRowDTO rowFrom(SalesForecast r) {
         FormSummaryRowDTO dto = new FormSummaryRowDTO();
         dto.setWarehouseLocation(r.getWarehouseLocation());
@@ -479,7 +619,6 @@ public class FormSummaryService {
         dto.setSpec(r.getSpec());
         dto.setProductName(r.getProductName());
         dto.setProductCode(r.getProductCode());
-        dto.setRemark(r.getRemark());
         return dto;
     }
 
@@ -490,7 +629,6 @@ public class FormSummaryService {
         dto.setSpec(g.getSpec());
         dto.setProductName(g.getProductName());
         dto.setProductCode(g.getProductCode());
-        dto.setRemark(null);
         return dto;
     }
 
@@ -499,5 +637,44 @@ public class FormSummaryService {
         if (a == null) return 1;
         if (b == null) return -1;
         return a.compareTo(b);
+    }
+
+    /**
+     * 該通路最新生管版本與第一版相比，數量不同的品項數（明細頁與開放補登的覆蓋提醒用）。
+     * ponytail: 含先前補登併入的差異，不區分來源
+     */
+    @Transactional(readOnly = true)
+    public int countCorrections(String month, String channel) {
+        List<SalesForecastFormVersion> versions = formVersionRepository.findByMonthOrderByVersionNoDesc(month);
+        if (versions.size() < 2) return 0;
+        Map<String, BigDecimal> latest = qtyByProduct(month, channel, "form_v" + versions.get(0).getVersionNo());
+        Map<String, BigDecimal> first = qtyByProduct(month, channel, "form_v1");
+        Set<String> keys = new HashSet<>(latest.keySet());
+        keys.addAll(first.keySet());
+        int count = 0;
+        for (String k : keys) {
+            if (latest.getOrDefault(k, BigDecimal.ZERO).compareTo(first.getOrDefault(k, BigDecimal.ZERO)) != 0) {
+                count++;
+            }
+        }
+        return count;
+    }
+
+    /** 最新生管版本中該通路各品號數量；尚無任何生管版本時回 null */
+    @Transactional(readOnly = true)
+    public Map<String, BigDecimal> latestPlannerQuantities(String month, String channel) {
+        List<SalesForecastFormVersion> versions = formVersionRepository.findByMonthOrderByVersionNoDesc(month);
+        if (versions.isEmpty()) return null;
+        return qtyByProduct(month, channel, "form_v" + versions.get(0).getVersionNo());
+    }
+
+    private Map<String, BigDecimal> qtyByProduct(String month, String channel, String version) {
+        Map<String, BigDecimal> map = new HashMap<>();
+        for (SalesForecast r : forecastRepository
+                .findByMonthAndChannelAndVersionOrderByCategoryAscSpecAscProductCodeAsc(month, channel, version)) {
+            String code = r.getProductCode() != null ? r.getProductCode() : "";
+            map.merge(code, r.getQuantity() != null ? r.getQuantity() : BigDecimal.ZERO, BigDecimal::add);
+        }
+        return map;
     }
 }

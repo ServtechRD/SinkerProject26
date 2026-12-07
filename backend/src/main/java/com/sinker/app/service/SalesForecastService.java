@@ -51,17 +51,20 @@ public class SalesForecastService {
     private final SalesForecastVersionReasonRepository versionReasonRepository;
     private final ErpProductService erpProductService;
     private final JdbcTemplate jdbcTemplate;
+    private final ForecastEditGuard editGuard;
 
     public SalesForecastService(SalesForecastRepository forecastRepository,
                                SalesForecastConfigRepository configRepository,
                                SalesForecastVersionReasonRepository versionReasonRepository,
                                ErpProductService erpProductService,
-                               JdbcTemplate jdbcTemplate) {
+                               JdbcTemplate jdbcTemplate,
+                               ForecastEditGuard editGuard) {
         this.forecastRepository = forecastRepository;
         this.configRepository = configRepository;
         this.versionReasonRepository = versionReasonRepository;
         this.erpProductService = erpProductService;
         this.jdbcTemplate = jdbcTemplate;
+        this.editGuard = editGuard;
     }
 
     @Transactional
@@ -71,7 +74,7 @@ public class SalesForecastService {
 
         validateMonthFormat(request.getMonth());
         if (!Boolean.TRUE.equals(authorities != null && authorities.contains("sales_forecast.update_after_closed"))) {
-            validateMonthOpen(request.getMonth());
+            validateMonthOpen(request.getMonth(), request.getChannel());
         }
         checkChannelOwnership(userId, request.getChannel(), roleCode);
 
@@ -81,8 +84,8 @@ public class SalesForecastService {
         }
 
         // Check for duplicate
-        if (forecastRepository.findByMonthAndChannelAndProductCode(
-                request.getMonth(), request.getChannel(), request.getProductCode()).isPresent()) {
+        if (forecastRepository.existsBusinessRow(
+                request.getMonth(), request.getChannel(), request.getProductCode())) {
             throw new DuplicateEntryException(
                     "Product " + request.getProductCode() + " already exists for month "
                             + request.getMonth() + " and channel " + request.getChannel());
@@ -127,9 +130,10 @@ public class SalesForecastService {
                 .orElseThrow(() -> new ResourceNotFoundException("Forecast not found with id: " + id));
 
         if (!Boolean.TRUE.equals(authorities != null && authorities.contains("sales_forecast.update_after_closed"))) {
-            validateMonthOpen(forecast.getMonth());
+            validateMonthOpen(forecast.getMonth(), forecast.getChannel());
         }
         checkChannelOwnership(userId, forecast.getChannel(), roleCode);
+        assertNotPlannerVersion(forecast);
 
         LocalDateTime now = LocalDateTime.now();
 
@@ -154,10 +158,11 @@ public class SalesForecastService {
                 .orElseThrow(() -> new ResourceNotFoundException("Forecast not found with id: " + id));
 
         // Check month is open
-        validateMonthOpen(forecast.getMonth());
+        validateMonthOpen(forecast.getMonth(), forecast.getChannel());
 
         // Check channel ownership
         checkChannelOwnership(userId, forecast.getChannel(), roleCode);
+        assertNotPlannerVersion(forecast);
 
         // Hard delete
         forecastRepository.delete(forecast);
@@ -171,13 +176,25 @@ public class SalesForecastService {
         }
     }
 
-    private void validateMonthOpen(String month) {
+    private void validateMonthOpen(String month, String channel) {
         SalesForecastConfig config = configRepository.findByMonth(month)
                 .orElseThrow(() -> new ResourceNotFoundException("Month " + month + " not configured"));
+        editGuard.assertBusinessEditable(config, channel);
+    }
 
-        if (Boolean.TRUE.equals(config.getIsClosed())) {
-            throw new AccessDeniedException("Month " + month + " is closed");
+    /** 生管表單版本（form_v*）不可由業務編輯或刪除 */
+    private void assertNotPlannerVersion(SalesForecast forecast) {
+        if (forecast.getVersion() != null && forecast.getVersion().startsWith("form_v")) {
+            throw new AccessDeniedException("生管表單版本不可由業務修改");
         }
+    }
+
+    /** 編輯狀態查詢的通路歸屬檢查：admin 與可開放補登者（生管）看全部，其餘須為本人通路 */
+    public void assertChannelAccessible(Long userId, String channel, String roleCode, Set<String> authorities) {
+        if (authorities != null && authorities.contains("sales_forecast_config.reopen")) {
+            return;
+        }
+        checkChannelOwnership(userId, channel, roleCode);
     }
 
     private void checkChannelOwnership(Long userId, String channel, String roleCode) {
@@ -295,6 +312,7 @@ public class SalesForecastService {
             copy.setProductName(src.getProductName());
             copy.setWarehouseLocation(src.getWarehouseLocation());
             copy.setQuantity(src.getQuantity());
+            copy.setRemark(src.getRemark());
             copy.setVersion(newVersion);
             copy.setIsModified(false);
             copy.setCreatedAt(now);

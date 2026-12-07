@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useMemo } from 'react'
+import { useState, useEffect, useCallback, useMemo, useLayoutEffect, useRef } from 'react'
 import { listConfigs } from '../../api/forecastConfig'
 import {
   getFormSummary,
@@ -8,6 +8,8 @@ import {
 import { useAuth } from '../../contexts/AuthContext'
 import { useToast } from '../../components/Toast'
 import ConfirmDialog from '../../components/ConfirmDialog'
+import RemarkListModal from './RemarkListModal'
+import { remarksToText, downloadCsv } from './remarkUtils'
 import './ForecastList.css'
 
 const PAGE_SIZE_OPTIONS = [10, 20, 50]
@@ -156,12 +158,30 @@ export default function ForecastListPage() {
   const [editRowRemarks, setEditRowRemarks] = useState({})
   const [saving, setSaving] = useState(false)
   const [saveConfirmOpen, setSaveConfirmOpen] = useState(false)
+  const [saveReason, setSaveReason] = useState('')
   const [remarkModal, setRemarkModal] = useState(null)
+  /** 開啟中的列備註彈窗（rows 中的索引），null 為關閉 */
+  const [rowRemarkModalIdx, setRowRemarkModalIdx] = useState(null)
+  // 資料重新載入（查詢、儲存）後索引可能指向別列，一律關閉彈窗
+  useEffect(() => { setRowRemarkModalIdx(null) }, [rows])
 
   const [sortKey, setSortKey] = useState(DEFAULT_SORT_KEY)
   const [sortAsc, setSortAsc] = useState(DEFAULT_SORT_ASC)
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(20)
+
+  // 固定左側四欄：用表頭實際寬度計算 sticky 的 left 偏移，
+  // 以維持原本 table 自動排版的欄寬（避免文字重疊）。
+  const warehouseThRef = useRef(null)
+  const categoryThRef = useRef(null)
+  const specThRef = useRef(null)
+  const productNameThRef = useRef(null)
+  const [stickyLeft, setStickyLeft] = useState({
+    warehouse: 0,
+    category: 0,
+    spec: 0,
+    productName: 0,
+  })
 
   const canView = hasPermission(user, 'sales_forecast.update_after_closed')
 
@@ -286,6 +306,53 @@ export default function ForecastListPage() {
     if (page > totalPages && totalPages >= 1) setPage(totalPages)
   }, [page, totalPages])
 
+  useLayoutEffect(() => {
+    const wh = warehouseThRef.current
+    const cat = categoryThRef.current
+    const spec = specThRef.current
+    const pn = productNameThRef.current
+    if (!wh || !cat || !spec || !pn) return
+
+    const whW = wh.offsetWidth
+    const catW = cat.offsetWidth
+    const specW = spec.offsetWidth
+    setStickyLeft({
+      warehouse: 0,
+      category: whW,
+      spec: whW + catW,
+      productName: whW + catW + specW,
+    })
+  }, [
+    rows.length,
+    channelOrder.length,
+    editMode,
+    pageSize,
+    sortKey,
+    sortAsc,
+  ])
+
+  useEffect(() => {
+    const onResize = () => {
+      const wh = warehouseThRef.current
+      const cat = categoryThRef.current
+      const spec = specThRef.current
+      const pn = productNameThRef.current
+      if (!wh || !cat || !spec || !pn) return
+
+      const whW = wh.offsetWidth
+      const catW = cat.offsetWidth
+      const specW = spec.offsetWidth
+      setStickyLeft({
+        warehouse: 0,
+        category: whW,
+        spec: whW + catW,
+        productName: whW + catW + specW,
+      })
+    }
+    window.addEventListener('resize', onResize)
+    return () => window.removeEventListener('resize', onResize)
+  }, [])
+
   const handleEditStart = () => {
     const next = {}
     rows.forEach((row, rowIdx) => {
@@ -296,7 +363,7 @@ export default function ForecastListPage() {
     setEditChannelValues(next)
     const remarks = {}
     rows.forEach((row, rowIdx) => {
-      remarks[rowIdx] = row.remark ?? ''
+      remarks[rowIdx] = (row.remarks ?? []).map((r) => ({ ...r }))
     })
     setEditRowRemarks(remarks)
     setEditMode(true)
@@ -315,6 +382,17 @@ export default function ForecastListPage() {
       return { ...prev, [rowIdx]: arr }
     })
   }
+
+  const setEditRemarkText = (rowIdx, remarkIdx, text) => {
+    setEditRowRemarks((prev) => {
+      const arr = [...(prev[rowIdx] ?? [])]
+      arr[remarkIdx] = { ...arr[remarkIdx], text }
+      return { ...prev, [rowIdx]: arr }
+    })
+  }
+
+  const getRowRemarks = (row, rowIdxInRows) =>
+    (editMode ? editRowRemarks[rowIdxInRows] : null) ?? row.remarks ?? []
 
   const getEditValue = (rowIdx, chIdx) => {
     const arr = editChannelValues[rowIdx]
@@ -335,7 +413,7 @@ export default function ForecastListPage() {
           spec: row.spec,
           product_name: row.product_name ?? row.productName,
           product_code: row.product_code ?? row.productCode,
-          remark: editMode ? (editRowRemarks[rowIdxInRows] ?? row.remark ?? '') : (row.remark ?? ''),
+          remarks: getRowRemarks(row, rowIdxInRows).map((r) => ({ channel: r.channel, text: r.text ?? '' })),
           channel_quantities: (Array.isArray(quantities) ? quantities : []).map((q) => (q != null && q !== '') ? Number(q) : 0),
         }
       })
@@ -367,12 +445,13 @@ export default function ForecastListPage() {
   }
 
   const handleSaveClick = () => {
+    setSaveReason('')
     setSaveConfirmOpen(true)
   }
 
   const handleSaveConfirm = () => {
     setSaveConfirmOpen(false)
-    performSave('')
+    performSave(saveReason)
   }
 
   const handleExportExcel = () => {
@@ -380,7 +459,6 @@ export default function ForecastListPage() {
       toast.info('無資料可匯出')
       return
     }
-    const BOM = '\uFEFF'
     const chOrder = channelOrder.length ? channelOrder : (rows[0]?.channel_cells ?? rows[0]?.channelCells ?? []).map((_, i) => `通路${i + 1}`)
     const headers = ['庫位', '中類名稱', '貨品規格', '品名', '品號', ...chOrder, '原小計', '更改後小計', '差異', '備註']
     const dataRows = sortedRows.map((row) => {
@@ -393,11 +471,11 @@ export default function ForecastListPage() {
         ? editedRowCurrentQtyTotal(cells, rowIdxInRows, getEditValue)
         : currentVersionSum
       const exportOriginal = editMode ? currentVersionSum : previousVersionSum
-      const diff = exportOriginal - afterTotal
-      /** 第 1 版無「與前一版比較」：未編輯時更改後小計、差異固定顯示 0 */
-      const exportAfterSum = isFormVersion1 && !editMode ? 0 : afterTotal
+      const diff = afterTotal - exportOriginal  
+      /** 第 1 版無前一版可比：差異仍為 0；更改後小計顯示本版列總（與畫面一致） */
+      const exportAfterSum = afterTotal
       const exportDiff = isFormVersion1 && !editMode ? 0 : diff
-      const remark = editMode ? (editRowRemarks[rowIdxInRows] ?? row.remark ?? '-') : (row.remark ?? '-')
+      const remark = remarksToText(getRowRemarks(row, rowIdxInRows))
       return [
         row.warehouse_location ?? row.warehouseLocation ?? '',
         row.category ?? '',
@@ -411,16 +489,7 @@ export default function ForecastListPage() {
         remark,
       ]
     })
-    const csv = BOM + [headers.join(','), ...dataRows.map((r) => r.join(','))].join('\r\n')
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' })
-    const url = window.URL.createObjectURL(blob)
-    const link = document.createElement('a')
-    link.href = url
-    link.download = `總體銷售預估量_${selectedMonth}_v${selectedVersionNo}.csv`
-    document.body.appendChild(link)
-    link.click()
-    document.body.removeChild(link)
-    window.URL.revokeObjectURL(url)
+    downloadCsv(`總體銷售預估量_${selectedMonth}_v${selectedVersionNo}.csv`, [headers, ...dataRows])
   }
 
   if (accessDenied || (!loading && !canView)) {
@@ -559,16 +628,46 @@ export default function ForecastListPage() {
                             </button>
                           </p>
                         )}
-                        <div className="forecast-table-wrap forecast-table-wrap--summary">
+                        <div
+                          className="forecast-table-wrap forecast-table-wrap--summary"
+                          style={{
+                            '--sticky-left-warehouse': `${stickyLeft.warehouse}px`,
+                            '--sticky-left-category': `${stickyLeft.category}px`,
+                            '--sticky-left-spec': `${stickyLeft.spec}px`,
+                            '--sticky-left-product-name': `${stickyLeft.productName}px`,
+                          }}
+                        >
                           <table className={`forecast-table forecast-table--summary${editMode ? ' forecast-table--edit' : ''}`}>
                             <thead>
                               <tr>
-                                <th className={sortKey === 'warehouse_location' ? 'sortable sort-active' : 'sortable'} onClick={() => handleSort('warehouse_location')}>
+                                <th
+                                  className={`${sortKey === 'warehouse_location' ? 'sortable sort-active' : 'sortable'} forecast-sticky-col forecast-sticky-col--warehouse`}
+                                  ref={warehouseThRef}
+                                  onClick={() => handleSort('warehouse_location')}
+                                >
                                   庫位 {sortKey === 'warehouse_location' && (sortAsc ? '↑' : '↓')}
                                 </th>
-                                <th className={sortKey === 'category' ? 'sortable sort-active' : 'sortable'} onClick={() => handleSort('category')}>中類名稱 {sortKey === 'category' && (sortAsc ? '↑' : '↓')}</th>
-                                <th className={sortKey === 'spec' ? 'sortable sort-active' : 'sortable'} onClick={() => handleSort('spec')}>貨品規格 {sortKey === 'spec' && (sortAsc ? '↑' : '↓')}</th>
-                                <th className={sortKey === 'product_name' ? 'sortable sort-active' : 'sortable'} onClick={() => handleSort('product_name')}>品名 {sortKey === 'product_name' && (sortAsc ? '↑' : '↓')}</th>
+                                <th
+                                  className={`${sortKey === 'category' ? 'sortable sort-active' : 'sortable'} forecast-sticky-col forecast-sticky-col--category`}
+                                  ref={categoryThRef}
+                                  onClick={() => handleSort('category')}
+                                >
+                                  中類名稱 {sortKey === 'category' && (sortAsc ? '↑' : '↓')}
+                                </th>
+                                <th
+                                  className={`${sortKey === 'spec' ? 'sortable sort-active' : 'sortable'} forecast-sticky-col forecast-sticky-col--spec`}
+                                  ref={specThRef}
+                                  onClick={() => handleSort('spec')}
+                                >
+                                  貨品規格 {sortKey === 'spec' && (sortAsc ? '↑' : '↓')}
+                                </th>
+                                <th
+                                  className={`${sortKey === 'product_name' ? 'sortable sort-active' : 'sortable'} forecast-sticky-col forecast-sticky-col--product-name`}
+                                  ref={productNameThRef}
+                                  onClick={() => handleSort('product_name')}
+                                >
+                                  品名 {sortKey === 'product_name' && (sortAsc ? '↑' : '↓')}
+                                </th>
                                 <th className={sortKey === 'product_code' ? 'sortable sort-active' : 'sortable'} onClick={() => handleSort('product_code')}>品號 {sortKey === 'product_code' && (sortAsc ? '↑' : '↓')}</th>
                                 {(channelOrder || []).map((ch) => (
                                   <th key={ch} className="align-right channel-value-header">{ch}</th>
@@ -592,9 +691,9 @@ export default function ForecastListPage() {
                                     ? editedRowCurrentQtyTotal(cells, rowIdxInRows, getEditValue)
                                     : currentVersionSum
                                 const displayOriginalSubtotal = editMode ? currentVersionSum : previousVersionSum
-                                const diff = displayOriginalSubtotal - editedRowTotal
-                                /** 第 1 版：未編輯模式下更改後小計、差異固定為 0 */
-                                const showAfterSum = isFormVersion1 && !editMode ? 0 : editedRowTotal
+                                const diff = editedRowTotal - displayOriginalSubtotal
+                                /** 第 1 版：仍顯示本版更改後（列）小計；差異因無前一版固定為 0 */
+                                const showAfterSum = editedRowTotal
                                 const showDiff = isFormVersion1 && !editMode ? 0 : diff
                                 const highlightAfterDiff =
                                   editMode
@@ -602,10 +701,10 @@ export default function ForecastListPage() {
                                     : !isFormVersion1 && Math.abs(previousVersionSum - currentVersionSum) > 1e-9
                                 return (
                                   <tr key={globalIdx}>
-                                    <td>{row.warehouse_location ?? row.warehouseLocation ?? '-'}</td>
-                                    <td>{row.category ?? '-'}</td>
-                                    <td>{row.spec ?? '-'}</td>
-                                    <td>{row.product_name ?? row.productName ?? '-'}</td>
+                                    <td className="forecast-sticky-col forecast-sticky-col--warehouse">{row.warehouse_location ?? row.warehouseLocation ?? '-'}</td>
+                                    <td className="forecast-sticky-col forecast-sticky-col--category">{row.category ?? '-'}</td>
+                                    <td className="forecast-sticky-col forecast-sticky-col--spec">{row.spec ?? '-'}</td>
+                                    <td className="forecast-sticky-col forecast-sticky-col--product-name">{row.product_name ?? row.productName ?? '-'}</td>
                                     <td>{row.product_code ?? row.productCode ?? '-'}</td>
                                     {cells.map((cell, i) => {
                                       const prevQ = cell.previous_qty ?? cell.previousQty
@@ -638,25 +737,17 @@ export default function ForecastListPage() {
                                     <td className={`align-right${highlightAfterDiff ? ' forecast-channel-value--changed' : ''}`}>{showAfterSum}</td>
                                     <td className={`align-right${highlightAfterDiff ? ' forecast-channel-value--changed' : ''}`}>{showDiff}</td>
                                     <td className="forecast-remark-cell">
-                                      {editMode ? (
-                                        <input
-                                          type="text"
-                                          className="form-select forecast-remark-input"
-                                          value={editRowRemarks[rowIdxInRows] ?? row.remark ?? ''}
-                                          onChange={(e) => setEditRowRemarks((prev) => ({ ...prev, [rowIdxInRows]: e.target.value }))}
-                                          placeholder="列備註"
-                                        />
-                                      ) : (row.remark ? (
+                                      {getRowRemarks(row, rowIdxInRows).length ? (
                                         <button
                                           type="button"
-                                          className="btn btn--small btn--outline forecast-remark-btn"
-                                          onClick={() => setRemarkModal({ text: row.remark, title: '列備註' })}
+                                          className="btn btn--small btn--link forecast-remark-btn"
+                                          onClick={() => setRowRemarkModalIdx(rowIdxInRows)}
                                         >
                                           備註
                                         </button>
                                       ) : (
                                         '-'
-                                      ))}
+                                      )}
                                     </td>
                                   </tr>
                                 )
@@ -699,12 +790,22 @@ export default function ForecastListPage() {
           <ConfirmDialog
             open={saveConfirmOpen}
             title="確認儲存"
-            message="是否確認修改？"
+            message="是否確認修改？可填寫生管備註（修改原因），選填。"
             onConfirm={handleSaveConfirm}
             onCancel={() => setSaveConfirmOpen(false)}
             confirmText="是"
             confirmButtonClass="btn--primary"
-          />
+          >
+            <label htmlFor="saveChangeReason">生管備註（修改原因）</label>
+            <textarea
+              id="saveChangeReason"
+              className="form-input"
+              rows={3}
+              maxLength={200}
+              value={saveReason}
+              onChange={(e) => setSaveReason(e.target.value)}
+            />
+          </ConfirmDialog>
 
           {remarkModal && (
             <div className="forecast-remark-modal-overlay" onClick={() => setRemarkModal(null)} role="presentation">
@@ -716,6 +817,15 @@ export default function ForecastListPage() {
                 <p className="forecast-remark-modal-list" style={{ margin: 16 }}>{remarkModal.text}</p>
               </div>
             </div>
+          )}
+
+          {rowRemarkModalIdx != null && rows[rowRemarkModalIdx] && (
+            <RemarkListModal
+              title={`備註：${rows[rowRemarkModalIdx].product_name ?? rows[rowRemarkModalIdx].productName ?? ''}`}
+              remarks={getRowRemarks(rows[rowRemarkModalIdx], rowRemarkModalIdx)}
+              onChangeText={editMode ? (ri, text) => setEditRemarkText(rowRemarkModalIdx, ri, text) : undefined}
+              onClose={() => setRowRemarkModalIdx(null)}
+            />
           )}
         </>
       )}

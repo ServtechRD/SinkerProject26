@@ -10,6 +10,7 @@ import RoleListPage from './pages/roles/RoleListPage'
 import RoleEditPage from './pages/roles/RoleEditPage'
 import RoleCreatePage from './pages/roles/RoleCreatePage'
 import ForecastConfigPage from './pages/sales-forecast/ForecastConfigPage'
+import ForecastConfigDetailPage from './pages/sales-forecast/ForecastConfigDetailPage'
 import ForecastUploadPage from './pages/sales-forecast/ForecastUploadPage'
 import GiftForecastUploadPage from './pages/sales-forecast/GiftForecastUploadPage'
 import ForecastListPage from './pages/sales-forecast/ForecastListPage'
@@ -23,6 +24,8 @@ import MaterialDemandPage from './pages/material/MaterialDemandPage'
 import MaterialDemandFormPage from './pages/material/MaterialDemandFormPage'
 import MaterialPurchasePage from './pages/material/MaterialPurchasePage'
 import MaterialPurchaseFormPage from './pages/material/MaterialPurchaseFormPage'
+import ErpProductSyncPage from './pages/erp/ErpProductSyncPage'
+import ErpVendorSyncPage from './pages/erp/ErpVendorSyncPage'
 
 export default function AppRoutes() {
   return (
@@ -43,6 +46,7 @@ export default function AppRoutes() {
         <Route path="roles/create" element={<RoleCreatePage />} />
         <Route path="roles/:id/edit" element={<RoleEditPage />} />
         <Route path="sales-forecast/config" element={<ForecastConfigPage />} />
+        <Route path="sales-forecast/config/:id" element={<ForecastConfigDetailPage />} />
         <Route path="sales-forecast/upload" element={<ForecastUploadPage />} />
         <Route path="gift-sales-forecast/upload" element={<GiftForecastUploadPage />} />
         <Route path="sales-forecast/integration" element={<ForecastIntegrationPage />} />
@@ -56,6 +60,8 @@ export default function AppRoutes() {
         <Route path="material-demand/form" element={<MaterialDemandFormPage />} />
         <Route path="material-purchase" element={<MaterialPurchasePage />} />
         <Route path="material-purchase/form" element={<MaterialPurchaseFormPage />} />
+        <Route path="erp/product-sync" element={<ErpProductSyncPage />} />
+        <Route path="erp/vendor-sync" element={<ErpVendorSyncPage />} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>

@@ -1,5 +1,6 @@
 package com.sinker.app.service;
 
+import com.sinker.app.dto.reference.ProductDTO;
 import com.sinker.app.dto.schedule.UploadScheduleResponse;
 import com.sinker.app.dto.schedule.UpdateScheduleRequest;
 import com.sinker.app.dto.schedule.WeeklyScheduleDTO;
@@ -17,7 +18,9 @@ import org.springframework.web.multipart.MultipartFile;
 import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Collectors;
 
 @Service
@@ -28,13 +31,16 @@ public class WeeklyScheduleService {
 
     private final WeeklyScheduleRepository repository;
     private final WeeklyScheduleExcelParser excelParser;
+    private final ErpProductService erpProductService;
     private final PdcaIntegrationService pdcaIntegrationService;
 
     public WeeklyScheduleService(WeeklyScheduleRepository repository,
                                  WeeklyScheduleExcelParser excelParser,
+                                 ErpProductService erpProductService,
                                  @Lazy PdcaIntegrationService pdcaIntegrationService) {
         this.repository = repository;
         this.excelParser = excelParser;
+        this.erpProductService = erpProductService;
         this.pdcaIntegrationService = pdcaIntegrationService;
     }
 
@@ -59,22 +65,38 @@ public class WeeklyScheduleService {
             throw new IllegalArgumentException("Excel file has no valid data rows");
         }
 
+        // 3.5 Capture old data before replacement for diff detection
+        List<WeeklySchedule> existingRows = repository.findByWeekStartAndFactoryOrderByDemandDateAscProductCodeAsc(
+                weekStart, factory);
+        Map<String, WeeklySchedule> existingByBusinessKey = new HashMap<>();
+        for (WeeklySchedule existing : existingRows) {
+            existingByBusinessKey.put(buildBusinessKey(
+                    existing.getDemandDate(),
+                    existing.getProductCode(),
+                    existing.getProductName(),
+                    existing.getDivision()
+            ), existing);
+        }
+
         // 4. Delete existing data for week_start + factory
         repository.deleteByWeekStartAndFactory(weekStart, factory);
         log.info("Deleted existing data for weekStart={}, factory={}", weekStart, factory);
 
-        // 5. Insert all rows
+        // 5. Insert all rows（庫位由品號對應產品主檔帶入，供上傳結果顯示）
         LocalDateTime now = LocalDateTime.now();
+        Map<String, ProductDTO> productCache = new HashMap<>();
         List<WeeklySchedule> entities = rows.stream()
                 .map(row -> {
                     WeeklySchedule entity = new WeeklySchedule();
                     entity.setWeekStart(weekStart);
                     entity.setFactory(factory);
                     entity.setDemandDate(row.getDemandDate());
+                    entity.setDivision(row.getDivision());
                     entity.setProductCode(row.getProductCode());
                     entity.setProductName(row.getProductName());
-                    entity.setWarehouseLocation(row.getWarehouseLocation());
+                    entity.setWarehouseLocation(resolveWarehouseLocation(row.getProductCode(), productCache));
                     entity.setQuantity(row.getQuantity());
+                    entity.setRemark(row.getRemark());
                     entity.setCreatedAt(now);
                     entity.setUpdatedAt(now);
                     return entity;
@@ -83,6 +105,23 @@ public class WeeklyScheduleService {
 
         repository.saveAll(entities);
 
+        List<Integer> changedRowIds = entities.stream()
+                .filter(entity -> {
+                    WeeklySchedule previous = existingByBusinessKey.get(buildBusinessKey(
+                            entity.getDemandDate(),
+                            entity.getProductCode(),
+                            entity.getProductName(),
+                            entity.getDivision()
+                    ));
+                    if (previous == null) return true;
+                    return previous.getQuantity() == null
+                            ? entity.getQuantity() != null
+                            : previous.getQuantity().compareTo(entity.getQuantity()) != 0;
+                })
+                .map(WeeklySchedule::getId)
+                .filter(java.util.Objects::nonNull)
+                .collect(Collectors.toList());
+
         long duration = System.currentTimeMillis() - startTime;
         log.info("Upload complete: weekStart={}, factory={}, rows={}, duration={}ms",
                 weekStart, factory, rows.size(), duration);
@@ -90,12 +129,14 @@ public class WeeklyScheduleService {
         // Trigger PDCA：外部 recompute HTTP + 解析結果回填 material_demand（見 PdcaApiClientImpl）
         pdcaIntegrationService.triggerPdcaIntegration(entities, weekStart, factory);
 
-        return new UploadScheduleResponse(
+        UploadScheduleResponse response = new UploadScheduleResponse(
                 "Upload successful",
                 rows.size(),
                 weekStart,
                 factory
         );
+        response.setChangedRowIds(changedRowIds);
+        return response;
     }
 
     public java.util.List<String> getFactories() {
@@ -176,5 +217,23 @@ public class WeeklyScheduleService {
             throw new IllegalArgumentException(
                     "week_start must be a Monday. Provided date: " + weekStart + " (" + dayName + ")");
         }
+    }
+
+    private String resolveWarehouseLocation(String productCode, Map<String, ProductDTO> productCache) {
+        if (productCode == null || productCode.isBlank()) {
+            return null;
+        }
+        String code = productCode.trim();
+        ProductDTO product = productCache.computeIfAbsent(code,
+                k -> erpProductService.findProduct(k).orElse(null));
+        return product != null ? product.getWarehouseLocation() : null;
+    }
+
+    private String buildBusinessKey(LocalDate demandDate, String productCode, String productName, String warehouseLocation) {
+        return String.join("|",
+                demandDate != null ? demandDate.toString() : "",
+                productCode != null ? productCode : "",
+                productName != null ? productName : "",
+                warehouseLocation != null ? warehouseLocation : "");
     }
 }

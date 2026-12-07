@@ -281,7 +281,6 @@ describe('ForecastUploadPage', () => {
     })
 
     const channelSelect = screen.getByLabelText('通路', { exact: false })
-    const options = channelSelect.querySelectorAll('option')
     await waitFor(() => {
       expect(channelSelect.querySelectorAll('option').length).toBeGreaterThanOrEqual(14)
     })

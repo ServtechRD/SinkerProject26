@@ -9,7 +9,6 @@ import { useAuth } from '../../contexts/AuthContext'
 import { useToast } from '../../components/Toast'
 import ConfirmDialog from '../../components/ConfirmDialog'
 import RemarkListModal from './RemarkListModal'
-import CrossMonthSummary from './CrossMonthSummary'
 import { remarksToText, downloadCsv } from './remarkUtils'
 import './ForecastList.css'
 
@@ -163,8 +162,6 @@ export default function ForecastListPage() {
   const [remarkModal, setRemarkModal] = useState(null)
   /** 開啟中的列備註彈窗（rows 中的索引），null 為關閉 */
   const [rowRemarkModalIdx, setRowRemarkModalIdx] = useState(null)
-  /** 頁籤：single 單月彙總、range 跨月彙整 */
-  const [activeTab, setActiveTab] = useState('single')
   // 資料重新載入（查詢、儲存）後索引可能指向別列，一律關閉彈窗
   useEffect(() => { setRowRemarkModalIdx(null) }, [rows])
 
@@ -513,30 +510,7 @@ export default function ForecastListPage() {
         <h1>銷售預估量表單</h1>
       </div>
 
-      <div className="forecast-tabs" role="tablist">
-        <button
-          type="button"
-          role="tab"
-          aria-selected={activeTab === 'single'}
-          className={`forecast-tab${activeTab === 'single' ? ' forecast-tab--active' : ''}`}
-          onClick={() => setActiveTab('single')}
-        >
-          單月彙總
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={activeTab === 'range'}
-          className={`forecast-tab${activeTab === 'range' ? ' forecast-tab--active' : ''}`}
-          onClick={() => setActiveTab('range')}
-        >
-          跨月彙整
-        </button>
-      </div>
-
-      {activeTab === 'range' ? (
-        <CrossMonthSummary configs={configs} />
-      ) : loading ? (
+      {loading ? (
         <div className="forecast-loading" role="status">載入中...</div>
       ) : (
         <>

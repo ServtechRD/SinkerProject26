@@ -54,7 +54,7 @@ class SalesForecastMigrationTest {
                 "WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'sales_forecast' " +
                 "ORDER BY ORDINAL_POSITION");
 
-        assertEquals(15, columns.size(), "sales_forecast should have 15 columns (V5 + V24 form_version_no + V25 remark)");
+        assertEquals(17, columns.size(), "sales_forecast should have 17 columns (V5 + V24 form_version_no + V25 remark + V39 remark_by/remark_at)");
 
         Map<String, Map<String, Object>> colMap = new java.util.LinkedHashMap<>();
         for (Map<String, Object> col : columns) {

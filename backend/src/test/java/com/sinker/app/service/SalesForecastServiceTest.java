@@ -534,6 +534,27 @@ class SalesForecastServiceTest {
     }
 
     @Test
+    void copyVersion_keepsRemarkAuthorAndTime() {
+        String month = "202601";
+        String channel = "大全聯";
+        when(jdbcTemplate.queryForObject(anyString(), eq(Integer.class), anyLong(), eq(channel))).thenReturn(1);
+        LocalDateTime at = LocalDateTime.of(2026, 1, 5, 9, 30);
+        SalesForecast src = createMockForecast(1, month, channel, "飲料類", "P001", "v1");
+        src.setRemark("急單");
+        src.setRemarkBy(7L);
+        src.setRemarkAt(at);
+        when(forecastRepository.findLatestByMonthAndChannel(month, channel)).thenReturn(List.of(src));
+
+        service.copyLatestToNewVersion(month, channel, 1L, "user");
+
+        ArgumentCaptor<SalesForecast> captor = ArgumentCaptor.forClass(SalesForecast.class);
+        verify(forecastRepository).save(captor.capture());
+        assertEquals("急單", captor.getValue().getRemark());
+        assertEquals(7L, captor.getValue().getRemarkBy());
+        assertEquals(at, captor.getValue().getRemarkAt());
+    }
+
+    @Test
     void deleteVersion_success_deletesRowsAndReason() {
         String month = "202601";
         String channel = "大全聯";

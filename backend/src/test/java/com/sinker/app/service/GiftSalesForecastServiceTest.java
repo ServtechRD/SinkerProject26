@@ -183,6 +183,25 @@ class GiftSalesForecastServiceTest {
     }
 
     @Test
+    void copyVersion_keepsRemarkAuthorAndTime() {
+        when(jdbcTemplate.queryForObject(anyString(), eq(Integer.class), eq(1L), eq(CH))).thenReturn(1);
+        LocalDateTime at = LocalDateTime.of(2026, 1, 5, 9, 30);
+        GiftSalesForecast src = forecast(1, MONTH, CH, "P001", "9", "v-old");
+        src.setRemark("急單");
+        src.setRemarkBy(7L);
+        src.setRemarkAt(at);
+        when(forecastRepository.findLatestByMonthAndChannel(MONTH, CH)).thenReturn(List.of(src));
+
+        service.copyLatestToNewVersion(MONTH, CH, 1L, "user");
+
+        ArgumentCaptor<GiftSalesForecast> captor = ArgumentCaptor.forClass(GiftSalesForecast.class);
+        verify(forecastRepository).save(captor.capture());
+        assertEquals("急單", captor.getValue().getRemark());
+        assertEquals(7L, captor.getValue().getRemarkBy());
+        assertEquals(at, captor.getValue().getRemarkAt());
+    }
+
+    @Test
     void getVersionDiff_returnsOnlyChangedRows() {
         when(forecastRepository.findDistinctVersionsByMonthAndChannel(MONTH, CH))
                 .thenReturn(List.of("v2", "v1"));

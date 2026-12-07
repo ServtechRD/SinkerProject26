@@ -228,7 +228,10 @@ public class GiftSalesForecastService {
             copy.setProductName(src.getProductName());
             copy.setWarehouseLocation(src.getWarehouseLocation());
             copy.setQuantity(src.getQuantity());
+            // 複製版本屬同一份資料，保留備註填寫人與時間
             copy.setRemark(src.getRemark());
+            copy.setRemarkBy(src.getRemarkBy());
+            copy.setRemarkAt(src.getRemarkAt());
             copy.setVersion(newVersion);
             copy.setIsModified(false);
             copy.setCreatedAt(now);

@@ -43,6 +43,7 @@ public class SalesForecastUploadService {
     private final JdbcTemplate jdbcTemplate;
     private final ForecastEditGuard editGuard;
     private final ChannelProperties channelProperties;
+    private final RemarkWriter remarkWriter;
 
     public SalesForecastUploadService(SalesForecastRepository forecastRepository,
                                       SalesForecastConfigRepository configRepository,
@@ -50,7 +51,8 @@ public class SalesForecastUploadService {
                                       ErpProductService erpProductService,
                                       JdbcTemplate jdbcTemplate,
                                       ForecastEditGuard editGuard,
-                                      ChannelProperties channelProperties) {
+                                      ChannelProperties channelProperties,
+                                      RemarkWriter remarkWriter) {
         this.forecastRepository = forecastRepository;
         this.configRepository = configRepository;
         this.excelParserService = excelParserService;
@@ -58,6 +60,7 @@ public class SalesForecastUploadService {
         this.jdbcTemplate = jdbcTemplate;
         this.editGuard = editGuard;
         this.channelProperties = channelProperties;
+        this.remarkWriter = remarkWriter;
     }
 
     @Transactional
@@ -155,7 +158,7 @@ public class SalesForecastUploadService {
                 sf.setWarehouseLocation(row.getWarehouseLocation());
             }
             sf.setQuantity(row.getQuantity());
-            sf.setRemark(row.getRemark() != null ? row.getRemark() : "");
+            remarkWriter.onCreate(sf, row.getRemark(), userId);
             sf.setVersion(version);
             sf.setIsModified(false);
             sf.setCreatedAt(now);

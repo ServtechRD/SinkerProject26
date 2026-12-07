@@ -6,7 +6,7 @@ import java.time.LocalDateTime;
 
 @Entity
 @Table(name = "gift_sales_forecast")
-public class GiftSalesForecast {
+public class GiftSalesForecast implements RemarkTarget {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

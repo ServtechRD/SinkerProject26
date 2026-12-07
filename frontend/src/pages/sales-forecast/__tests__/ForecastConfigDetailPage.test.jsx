@@ -17,7 +17,6 @@ import { getFormDetail, getFormLogs, endReopen } from '../../../api/forecastConf
 const detail = {
   config: { id: 7, month: '202612', autoCloseAt: '2026-12-10T00:00:00', isClosed: true, closedAt: '2026-12-09T16:00:00' },
   closeType: 'AUTO',
-  reopenMaxExpiresAt: '2026-12-15T08:00:00',
   channels: [
     { channel: '家樂福', salesLastUploadAt: '2026-12-08T09:40:00', giftLastUploadAt: null,
       activeWindow: { id: 3, expiresAt: '2026-12-12T18:00:00', reason: '新品追加' }, correctionCount: 2 },

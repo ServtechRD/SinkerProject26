@@ -27,7 +27,7 @@ import static org.mockito.Mockito.*;
 @ExtendWith(MockitoExtension.class)
 class ReopenServiceTest {
 
-    // 2026-12-10（週四）08:00 台灣時間；3 個工作天上限 = 2026-12-15（週二）08:00
+    // 2026-12-10（週四）08:00 台灣時間
     private static final Clock CLOCK = Clock.fixed(Instant.parse("2026-12-10T00:00:00Z"), ZoneId.of("Asia/Taipei"));
     private static final LocalDateTime NOW = LocalDateTime.of(2026, 12, 10, 8, 0);
 
@@ -75,11 +75,14 @@ class ReopenServiceTest {
     }
 
     @Test
-    void open_beyondThreeWorkingDays_throws() {
+    void open_farFutureExpiry_succeeds() {
+        // v4：補登期限不設上限，由生管決定
         when(configRepository.findById(1)).thenReturn(Optional.of(config(true)));
-        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
-                () -> service.open(1, request("2026-12-15T08:01", "家樂福"), 7L));
-        assertTrue(ex.getMessage().contains("2026/12/15 08:00"));
+        when(formSummaryService.hasReopenBase("202612")).thenReturn(true);
+
+        service.open(1, request("2027-03-31T18:00", "家樂福"), 7L);
+
+        verify(windowRepository, times(1)).save(any(SalesForecastReopenWindow.class));
     }
 
     @Test

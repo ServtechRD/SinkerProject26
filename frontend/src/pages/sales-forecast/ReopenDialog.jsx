@@ -1,11 +1,10 @@
 import { useState } from 'react'
 import { reopenChannels } from '../../api/forecastConfig'
 import { useToast } from '../../components/Toast'
-import { formatLocalDateTime, toDateTimeLocalValue } from '../../utils/dateTime'
 import './ForecastConfig.css'
 
-/** 開放補登：通路可複選、共用一個補登截止時間與原因；上限由後端給（開放後 3 個工作天） */
-export default function ReopenDialog({ open, configId, month, channels, maxExpiresAt, onClose, onSuccess }) {
+/** 開放補登：通路可複選、共用一個補登截止時間與原因；期限不設上限，由生管決定 */
+export default function ReopenDialog({ open, configId, month, channels, onClose, onSuccess }) {
   const toast = useToast()
   const [selected, setSelected] = useState([])
   const [expiresAt, setExpiresAt] = useState('')
@@ -90,11 +89,10 @@ export default function ReopenDialog({ open, configId, month, channels, maxExpir
               className="form-input"
               type="datetime-local"
               value={expiresAt}
-              max={toDateTimeLocalValue(maxExpiresAt)}
               onChange={(e) => setExpiresAt(e.target.value)}
               disabled={loading}
             />
-            <div className="form-hint">上限：{formatLocalDateTime(maxExpiresAt)}（開放後 3 個工作天）</div>
+            <div className="form-hint">由生管自行決定期限</div>
           </div>
           <div className="fc-dialog-field">
             <label htmlFor="reopenReason">開放原因</label>

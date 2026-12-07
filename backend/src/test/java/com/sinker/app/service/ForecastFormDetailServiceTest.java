@@ -20,10 +20,7 @@ import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
 
 import java.math.BigDecimal;
-import java.time.Clock;
-import java.time.Instant;
 import java.time.LocalDateTime;
-import java.time.ZoneId;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -35,9 +32,6 @@ import static org.mockito.Mockito.*;
 @ExtendWith(MockitoExtension.class)
 @MockitoSettings(strictness = Strictness.LENIENT)
 class ForecastFormDetailServiceTest {
-
-    // 2026-12-10（週四）08:00 台灣時間
-    private static final Clock CLOCK = Clock.fixed(Instant.parse("2026-12-10T00:00:00Z"), ZoneId.of("Asia/Taipei"));
 
     @Mock private SalesForecastConfigRepository configRepository;
     @Mock private SalesForecastRepository forecastRepository;
@@ -52,7 +46,7 @@ class ForecastFormDetailServiceTest {
     @BeforeEach
     void setUp() {
         service = new ForecastFormDetailService(configRepository, forecastRepository, giftForecastRepository,
-                formLogRepository, formLogService, formSummaryService, editGuard, CLOCK);
+                formLogRepository, formLogService, formSummaryService, editGuard);
     }
 
     private static SalesForecastConfig config(boolean closed) {
@@ -91,7 +85,6 @@ class ForecastFormDetailServiceTest {
         FormDetailResponse d = service.getFormDetail(7);
 
         assertEquals("MANUAL", d.closeType());
-        assertEquals(LocalDateTime.of(2026, 12, 15, 8, 0), d.reopenMaxExpiresAt());
         assertEquals(FormSummaryService.CHANNEL_ORDER.size(), d.channels().size());
         FormDetailResponse.ChannelStatus carrefour = d.channels().get(FormSummaryService.CHANNEL_ORDER.indexOf("家樂福"));
         assertEquals(t1, carrefour.salesLastUploadAt());

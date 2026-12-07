@@ -18,7 +18,7 @@ function renderDialog() {
   render(
     <ToastProvider>
       <ReopenDialog open configId="7" month="202612" channels={channels}
-        maxExpiresAt="2026-12-15T08:00:00" onClose={vi.fn()} onSuccess={onSuccess} />
+        onClose={vi.fn()} onSuccess={onSuccess} />
     </ToastProvider>
   )
   return { onSuccess }
@@ -29,11 +29,11 @@ describe('ReopenDialog', () => {
     vi.clearAllMocks()
   })
 
-  it('補登中的通路不能選，期限上限顯示在提示', () => {
+  it('補登中的通路不能選，期限不設上限並提示由生管決定', () => {
     renderDialog()
     expect(screen.getByLabelText('7-11（補登中）')).toBeDisabled()
-    expect(screen.getByText(/上限：2026\/12\/15 08:00/)).toBeInTheDocument()
-    expect(screen.getByLabelText('補登截止時間')).toHaveAttribute('max', '2026-12-15T08:00')
+    expect(screen.getByText('由生管自行決定期限')).toBeInTheDocument()
+    expect(screen.getByLabelText('補登截止時間')).not.toHaveAttribute('max')
   })
 
   it('通路、期限、原因都填才能送出', () => {

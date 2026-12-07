@@ -184,7 +184,6 @@ export default function ForecastConfigDetailPage() {
             configId={id}
             month={config.month}
             channels={detail.channels}
-            maxExpiresAt={detail.reopenMaxExpiresAt}
             onClose={() => setReopenOpen(false)}
             onSuccess={() => {
               setReopenOpen(false)

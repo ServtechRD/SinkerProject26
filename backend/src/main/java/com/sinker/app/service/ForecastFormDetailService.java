@@ -12,12 +12,10 @@ import com.sinker.app.repository.GiftSalesForecastRepository;
 import com.sinker.app.repository.SalesForecastConfigRepository;
 import com.sinker.app.repository.SalesForecastFormLogRepository;
 import com.sinker.app.repository.SalesForecastRepository;
-import com.sinker.app.util.WorkingDays;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
-import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.HashMap;
 import java.util.List;
@@ -35,7 +33,6 @@ public class ForecastFormDetailService {
     private final FormLogService formLogService;
     private final FormSummaryService formSummaryService;
     private final ForecastEditGuard editGuard;
-    private final Clock clock;
 
     public ForecastFormDetailService(SalesForecastConfigRepository configRepository,
                                      SalesForecastRepository forecastRepository,
@@ -43,8 +40,7 @@ public class ForecastFormDetailService {
                                      SalesForecastFormLogRepository formLogRepository,
                                      FormLogService formLogService,
                                      FormSummaryService formSummaryService,
-                                     ForecastEditGuard editGuard,
-                                     Clock clock) {
+                                     ForecastEditGuard editGuard) {
         this.configRepository = configRepository;
         this.forecastRepository = forecastRepository;
         this.giftForecastRepository = giftForecastRepository;
@@ -52,7 +48,6 @@ public class ForecastFormDetailService {
         this.formLogService = formLogService;
         this.formSummaryService = formSummaryService;
         this.editGuard = editGuard;
-        this.clock = clock;
     }
 
     @Transactional(readOnly = true)
@@ -81,8 +76,7 @@ public class ForecastFormDetailService {
                 .map(l -> l.getAction() == FormLogAction.MANUAL_CLOSE ? "MANUAL" : "AUTO")
                 .orElse(null);
 
-        return new FormDetailResponse(ConfigResponse.fromEntity(config), closeType,
-                WorkingDays.addWorkingDays(LocalDateTime.now(clock), ReopenService.MAX_WORKING_DAYS), channels);
+        return new FormDetailResponse(ConfigResponse.fromEntity(config), closeType, channels);
     }
 
     @Transactional(readOnly = true)

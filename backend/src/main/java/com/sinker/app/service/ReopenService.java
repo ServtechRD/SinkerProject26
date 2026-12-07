@@ -7,7 +7,6 @@ import com.sinker.app.entity.SalesForecastReopenWindow;
 import com.sinker.app.exception.ResourceNotFoundException;
 import com.sinker.app.repository.SalesForecastConfigRepository;
 import com.sinker.app.repository.SalesForecastReopenWindowRepository;
-import com.sinker.app.util.WorkingDays;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -26,7 +25,6 @@ import java.util.stream.Collectors;
 public class ReopenService {
 
     private static final Logger log = LoggerFactory.getLogger(ReopenService.class);
-    public static final int MAX_WORKING_DAYS = 3;
     static final DateTimeFormatter DISPLAY = DateTimeFormatter.ofPattern("yyyy/MM/dd HH:mm");
 
     private final SalesForecastConfigRepository configRepository;
@@ -58,12 +56,9 @@ public class ReopenService {
 
         LocalDateTime now = LocalDateTime.now(clock);
         LocalDateTime expiresAt = SalesForecastConfigService.parseDateTime(request.getExpiresAt());
-        LocalDateTime max = WorkingDays.addWorkingDays(now, MAX_WORKING_DAYS);
+        // v4：補登期限不設上限，由生管決定；只要求晚於現在
         if (!expiresAt.isAfter(now)) {
             throw new IllegalArgumentException("補登截止時間必須晚於現在");
-        }
-        if (expiresAt.isAfter(max)) {
-            throw new IllegalArgumentException("補登期限不可超過 " + max.format(DISPLAY));
         }
 
         List<String> channels = List.copyOf(new LinkedHashSet<>(request.getChannels()));

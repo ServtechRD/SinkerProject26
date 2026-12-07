@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback } from 'react'
 import { listConfigs } from '../../api/forecastConfig'
+import { getChannels } from '../../api/channels'
 import {
   getIntegrationVersions,
   getIntegrationData,
@@ -59,6 +60,7 @@ export default function ForecastIntegrationPage() {
   const toast = useToast()
 
   const [configs, setConfigs] = useState([])
+  const [channels, setChannels] = useState([])
   const [loading, setLoading] = useState(true)
   const [accessDenied, setAccessDenied] = useState(false)
 
@@ -97,6 +99,12 @@ export default function ForecastIntegrationPage() {
 
   useEffect(() => {
     fetchConfigs()
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    getChannels()
+      .then(setChannels)
+      .catch((err) => toast.error(err.response?.data?.message || '無法載入通路清單'))
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   const fetchVersions = useCallback(
@@ -201,7 +209,7 @@ export default function ForecastIntegrationPage() {
   if (accessDenied || (!loading && !canView)) {
     return (
       <div className="forecast-integration-page">
-        <h1>銷售預測整合 - 12 通路</h1>
+        <h1>銷售預測整合</h1>
         <div className="forecast-access-denied" role="alert">
           您沒有權限檢視此頁面
         </div>
@@ -214,7 +222,7 @@ export default function ForecastIntegrationPage() {
   return (
     <div className="forecast-integration-page">
       <div className="forecast-page-header">
-        <h1>銷售預測整合 - 12 通路</h1>
+        <h1>銷售預測整合</h1>
         {selectedMonth && selectedVersion && (
           <button
             className="btn btn--primary"
@@ -292,18 +300,9 @@ export default function ForecastIntegrationPage() {
                       <th>貨品規格</th>
                       <th>品名</th>
                       <th>品號</th>
-                      <th className="align-right">PX + 大全聯</th>
-                      <th className="align-right">家樂福</th>
-                      <th className="align-right">愛買</th>
-                      <th className="align-right">7-11</th>
-                      <th className="align-right">全家</th>
-                      <th className="align-right">Ok+萊爾富</th>
-                      <th className="align-right">好市多</th>
-                      <th className="align-right">楓康</th>
-                      <th className="align-right">美聯社</th>
-                      <th className="align-right">康是美</th>
-                      <th className="align-right">電商</th>
-                      <th className="align-right">市面經銷</th>
+                      {channels.map((ch) => (
+                        <th key={ch} className="align-right">{ch}</th>
+                      ))}
                       <th className="align-right">原始小計</th>
                       <th className="align-right">差異</th>
                       <th>備註</th>
@@ -317,18 +316,9 @@ export default function ForecastIntegrationPage() {
                         <td>{item.spec || '-'}</td>
                         <td>{item.productName || '-'}</td>
                         <td>{item.productCode || '-'}</td>
-                        <td className="align-right">{formatNumber(item.pxDaQuanLian)}</td>
-                        <td className="align-right">{formatNumber(item.jiaLeFu)}</td>
-                        <td className="align-right">{formatNumber(item.aiMai)}</td>
-                        <td className="align-right">{formatNumber(item.sevenEleven)}</td>
-                        <td className="align-right">{formatNumber(item.quanJia)}</td>
-                        <td className="align-right">{formatNumber(item.okLaiErFu)}</td>
-                        <td className="align-right">{formatNumber(item.haoShiDuo)}</td>
-                        <td className="align-right">{formatNumber(item.fengKang)}</td>
-                        <td className="align-right">{formatNumber(item.meiLianShe)}</td>
-                        <td className="align-right">{formatNumber(item.kangShiMei)}</td>
-                        <td className="align-right">{formatNumber(item.dianShang)}</td>
-                        <td className="align-right">{formatNumber(item.shiFanJingXiao)}</td>
+                        {channels.map((ch) => (
+                          <td key={ch} className="align-right">{formatNumber(item.channelQuantities?.[ch])}</td>
+                        ))}
                         <td className="align-right">{formatNumber(item.originalSubtotal)}</td>
                         <td className={`align-right ${getDifferenceClass(item.difference)}`}>
                           {formatNumber(item.difference)}

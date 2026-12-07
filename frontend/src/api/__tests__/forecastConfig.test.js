@@ -47,7 +47,7 @@ describe('forecastConfig API', () => {
   })
 
   it('reopenChannels／endReopen', async () => {
-    const payload = { channels: ['家樂福'], expiresAt: '2026-12-12T18:00', reason: '新品追加' }
+    const payload = { channels: ['康達盛通'], expiresAt: '2026-12-12T18:00', reason: '新品追加' }
     await reopenChannels(7, payload)
     await endReopen(7, 3)
     expect(api.post).toHaveBeenCalledWith('/api/sales-forecast/config/7/reopen', payload)
@@ -55,7 +55,7 @@ describe('forecastConfig API', () => {
   })
 
   it('getEditStatus 以 query 帶月份與通路', async () => {
-    await getEditStatus('202612', '家樂福')
-    expect(api.get).toHaveBeenCalledWith('/api/sales-forecast/config/edit-status', { params: { month: '202612', channel: '家樂福' } })
+    await getEditStatus('202612', '康達盛通')
+    expect(api.get).toHaveBeenCalledWith('/api/sales-forecast/config/edit-status', { params: { month: '202612', channel: '康達盛通' } })
   })
 })

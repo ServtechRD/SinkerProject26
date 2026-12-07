@@ -1,5 +1,6 @@
 package com.sinker.app.service;
 
+import com.sinker.app.config.ChannelProperties;
 import com.sinker.app.entity.GiftSalesForecast;
 import com.sinker.app.entity.SalesForecastConfig;
 import com.sinker.app.dto.forecast.UploadResponse;
@@ -32,11 +33,6 @@ public class GiftSalesForecastUploadService {
 
     private static final Logger log = LoggerFactory.getLogger(GiftSalesForecastUploadService.class);
 
-    private static final Set<String> VALID_CHANNELS = Set.of(
-            "PX + 大全聯", "家樂福", "愛買", "7-11", "全家", "Ok+萊爾富",
-            "好市多", "楓康", "美聯社", "康是美", "電商", "市面經銷"
-    );
-
     private static final DateTimeFormatter VERSION_FORMATTER =
             DateTimeFormatter.ofPattern("yyyy/MM/dd HH:mm:ss");
 
@@ -46,19 +42,22 @@ public class GiftSalesForecastUploadService {
     private final ErpProductService erpProductService;
     private final JdbcTemplate jdbcTemplate;
     private final ForecastEditGuard editGuard;
+    private final ChannelProperties channelProperties;
 
     public GiftSalesForecastUploadService(GiftSalesForecastRepository forecastRepository,
                                           SalesForecastConfigRepository configRepository,
                                           ExcelParserService excelParserService,
                                           ErpProductService erpProductService,
                                           JdbcTemplate jdbcTemplate,
-                                          ForecastEditGuard editGuard) {
+                                          ForecastEditGuard editGuard,
+                                          ChannelProperties channelProperties) {
         this.forecastRepository = forecastRepository;
         this.configRepository = configRepository;
         this.excelParserService = excelParserService;
         this.erpProductService = erpProductService;
         this.jdbcTemplate = jdbcTemplate;
         this.editGuard = editGuard;
+        this.channelProperties = channelProperties;
     }
 
     @Transactional
@@ -67,7 +66,7 @@ public class GiftSalesForecastUploadService {
         long startTime = System.currentTimeMillis();
         log.info("Starting gift forecast upload: user={}, month={}, channel={}", userId, month, channel);
 
-        if (!VALID_CHANNELS.contains(channel)) {
+        if (!channelProperties.isValid(channel)) {
             throw new IllegalArgumentException("Invalid channel: " + channel);
         }
         validateMonthFormat(month);

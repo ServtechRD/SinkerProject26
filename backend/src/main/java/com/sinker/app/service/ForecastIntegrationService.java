@@ -1,5 +1,6 @@
 package com.sinker.app.service;
 
+import com.sinker.app.config.ChannelProperties;
 import com.sinker.app.dto.forecast.IntegrationRowDTO;
 import com.sinker.app.entity.SalesForecast;
 import com.sinker.app.repository.SalesForecastRepository;
@@ -18,31 +19,23 @@ public class ForecastIntegrationService {
 
     private static final Logger log = LoggerFactory.getLogger(ForecastIntegrationService.class);
 
-    // Channel name mapping to DTO setter methods (new names + legacy for backward compatibility)
-    private static final Map<String, String> CHANNEL_MAPPING = Map.ofEntries(
-            Map.entry("PX + 大全聯", "qtyPx"),
-            Map.entry("PX/大全聯", "qtyPx"),
-            Map.entry("家樂福", "qtyCarrefour"),
-            Map.entry("愛買", "qtyAimall"),
-            Map.entry("7-11", "qty711"),
-            Map.entry("711", "qty711"),
-            Map.entry("全家", "qtyFamilymart"),
-            Map.entry("Ok+萊爾富", "qtyOk"),
-            Map.entry("OK/萊爾富", "qtyOk"),
-            Map.entry("萊爾富", "qtyOk"),
-            Map.entry("OK超商", "qtyOk"),
-            Map.entry("好市多", "qtyCostco"),
-            Map.entry("楓康", "qtyFkmart"),
-            Map.entry("美聯社", "qtyWellsociety"),
-            Map.entry("康是美", "qtyCosmed"),
-            Map.entry("電商", "qtyEcommerce"),
-            Map.entry("市面經銷", "qtyDistributor")
-    );
-
     private final SalesForecastRepository forecastRepository;
+    private final ChannelProperties channelProperties;
 
-    public ForecastIntegrationService(SalesForecastRepository forecastRepository) {
+    public ForecastIntegrationService(SalesForecastRepository forecastRepository,
+                                      ChannelProperties channelProperties) {
         this.forecastRepository = forecastRepository;
+        this.channelProperties = channelProperties;
+    }
+
+    /** 建立新列，所有通路數量預設 0（鍵依設定檔順序） */
+    private IntegrationRowDTO newRow(String productCode) {
+        IntegrationRowDTO row = new IntegrationRowDTO();
+        row.setProductCode(productCode);
+        for (String ch : channelProperties.channels()) {
+            row.getChannelQuantities().put(ch, BigDecimal.ZERO);
+        }
+        return row;
     }
 
     @Transactional(readOnly = true)
@@ -73,8 +66,7 @@ public class ForecastIntegrationService {
             String productCode = forecast.getProductCode();
 
             IntegrationRowDTO row = productMap.computeIfAbsent(productCode, k -> {
-                IntegrationRowDTO newRow = new IntegrationRowDTO();
-                newRow.setProductCode(productCode);
+                IntegrationRowDTO newRow = newRow(productCode);
                 newRow.setProductName(forecast.getProductName());
                 newRow.setCategory(forecast.getCategory());
                 newRow.setSpec(forecast.getSpec());
@@ -84,10 +76,8 @@ public class ForecastIntegrationService {
 
             // Set quantity for the appropriate channel
             String channel = forecast.getChannel();
-            String fieldName = CHANNEL_MAPPING.get(channel);
-
-            if (fieldName != null) {
-                setChannelQuantity(row, fieldName, forecast.getQuantity());
+            if (channelProperties.isValid(channel)) {
+                row.getChannelQuantities().put(channel, forecast.getQuantity());
             } else {
                 log.warn("Unknown channel: {} for product: {}", channel, productCode);
             }
@@ -150,14 +140,11 @@ public class ForecastIntegrationService {
             String productCode = forecast.getProductCode();
 
             IntegrationRowDTO prevRow = previousProductMap.computeIfAbsent(productCode, k -> {
-                IntegrationRowDTO newRow = new IntegrationRowDTO();
-                newRow.setProductCode(productCode);
-                return newRow;
+                return newRow(productCode);
             });
 
-            String fieldName = CHANNEL_MAPPING.get(forecast.getChannel());
-            if (fieldName != null) {
-                setChannelQuantity(prevRow, fieldName, forecast.getQuantity());
+            if (channelProperties.isValid(forecast.getChannel())) {
+                prevRow.getChannelQuantities().put(forecast.getChannel(), forecast.getQuantity());
             }
         }
 
@@ -185,35 +172,9 @@ public class ForecastIntegrationService {
     }
 
     private BigDecimal calculateSubtotal(IntegrationRowDTO row) {
-        return row.getQtyPx()
-                .add(row.getQtyCarrefour())
-                .add(row.getQtyAimall())
-                .add(row.getQty711())
-                .add(row.getQtyFamilymart())
-                .add(row.getQtyOk())
-                .add(row.getQtyCostco())
-                .add(row.getQtyFkmart())
-                .add(row.getQtyWellsociety())
-                .add(row.getQtyCosmed())
-                .add(row.getQtyEcommerce())
-                .add(row.getQtyDistributor());
-    }
-
-    private void setChannelQuantity(IntegrationRowDTO row, String fieldName, BigDecimal quantity) {
-        switch (fieldName) {
-            case "qtyPx" -> row.setQtyPx(quantity);
-            case "qtyCarrefour" -> row.setQtyCarrefour(quantity);
-            case "qtyAimall" -> row.setQtyAimall(quantity);
-            case "qty711" -> row.setQty711(quantity);
-            case "qtyFamilymart" -> row.setQtyFamilymart(quantity);
-            case "qtyOk" -> row.setQtyOk(quantity);
-            case "qtyCostco" -> row.setQtyCostco(quantity);
-            case "qtyFkmart" -> row.setQtyFkmart(quantity);
-            case "qtyWellsociety" -> row.setQtyWellsociety(quantity);
-            case "qtyCosmed" -> row.setQtyCosmed(quantity);
-            case "qtyEcommerce" -> row.setQtyEcommerce(quantity);
-            case "qtyDistributor" -> row.setQtyDistributor(quantity);
-        }
+        return row.getChannelQuantities().values().stream()
+                .filter(Objects::nonNull)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
     }
 
     private String generateRemarks(BigDecimal difference) {

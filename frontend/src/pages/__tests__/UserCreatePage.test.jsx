@@ -12,6 +12,11 @@ vi.mock('react-router-dom', async () => {
   return { ...actual, useNavigate: () => mockNavigate }
 })
 
+vi.mock('../../api/channels', () => ({
+  getChannels: vi.fn().mockResolvedValue(['經銷', '康達盛通', '愛買', '楓康', '美廉社', '康是美', '全聯',
+    '大全聯', '電商', '7-11', '全家', '萊爾富', 'OK便利', '好市多']),
+}))
+
 vi.mock('../../api/users', () => ({
   createUser: vi.fn(),
   listRoles: vi.fn(),
@@ -104,8 +109,25 @@ describe('UserCreatePage', () => {
 
     await user.selectOptions(screen.getByLabelText(/角色/), '2')
 
-    expect(screen.getByText('PX + 大全聯')).toBeInTheDocument()
-    expect(screen.getByText('家樂福')).toBeInTheDocument()
+    expect(screen.getByText('全聯')).toBeInTheDocument()
+    expect(screen.getByText('康達盛通')).toBeInTheDocument()
+  })
+
+  it('sales 角色通路勾選框為 14 個，依序且預設全勾', async () => {
+    const user = userEvent.setup()
+    renderPage()
+    await waitFor(() => expect(screen.getByLabelText(/角色/)).toBeInTheDocument())
+
+    await user.selectOptions(screen.getByLabelText(/角色/), '2')
+
+    await waitFor(() => expect(document.querySelectorAll('.channel-checkboxes input[type=checkbox]')).toHaveLength(14))
+    const boxes = [...document.querySelectorAll('.channel-checkboxes label')]
+    expect(boxes.map((l) => l.textContent.trim())).toEqual(
+      ['經銷', '康達盛通', '愛買', '楓康', '美廉社', '康是美', '全聯',
+        '大全聯', '電商', '7-11', '全家', '萊爾富', 'OK便利', '好市多'])
+    await waitFor(() => {
+      expect([...document.querySelectorAll('.channel-checkboxes input')].every((c) => c.checked)).toBe(true)
+    })
   })
 
   it('hides channels for non-sales role', async () => {
@@ -114,10 +136,10 @@ describe('UserCreatePage', () => {
     await waitFor(() => expect(screen.getByLabelText(/角色/)).toBeInTheDocument())
 
     await user.selectOptions(screen.getByLabelText(/角色/), '2')
-    expect(screen.getByText('PX + 大全聯')).toBeInTheDocument()
+    expect(screen.getByText('全聯')).toBeInTheDocument()
 
     await user.selectOptions(screen.getByLabelText(/角色/), '1')
-    expect(screen.queryByText('PX + 大全聯')).not.toBeInTheDocument()
+    expect(screen.queryByText('全聯')).not.toBeInTheDocument()
   })
 
   it('validates channels required for sales role', async () => {

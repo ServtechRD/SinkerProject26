@@ -1,5 +1,6 @@
 package com.sinker.app.service;
 
+import com.sinker.app.config.ChannelProperties;
 import com.sinker.app.dto.forecast.FormSummaryResponse;
 import com.sinker.app.dto.forecast.FormSummaryRowDTO;
 import com.sinker.app.dto.productionplan.ProductionFormChannelDTO;
@@ -29,9 +30,6 @@ import static com.sinker.app.util.MonthRangeUtil.validateMonthRange;
 public class ProductionFormService {
 
     private static final Logger log = LoggerFactory.getLogger(ProductionFormService.class);
-    private static final List<String> CHANNEL_ORDER = List.of(
-            "PX + 大全聯", "家樂福", "愛買", "7-11", "全家", "Ok+萊爾富",
-            "好市多", "楓康", "美聯社", "康是美", "電商", "市面經銷");
     private static final List<String> MONTH_KEYS = List.of("2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12");
 
     private final SalesForecastRepository salesForecastRepository;
@@ -39,17 +37,20 @@ public class ProductionFormService {
     private final ProductionFormRepository productionFormRepository;
     private final FormSummaryService formSummaryService;
     private final SalesForecastFormVersionRepository formVersionRepository;
+    private final List<String> channelOrder;
 
     public ProductionFormService(SalesForecastRepository salesForecastRepository,
                                  InventorySalesForecastRepository inventoryForecastRepository,
                                  ProductionFormRepository productionFormRepository,
                                  FormSummaryService formSummaryService,
-                                 SalesForecastFormVersionRepository formVersionRepository) {
+                                 SalesForecastFormVersionRepository formVersionRepository,
+                                 ChannelProperties channelProperties) {
         this.salesForecastRepository = salesForecastRepository;
         this.inventoryForecastRepository = inventoryForecastRepository;
         this.productionFormRepository = productionFormRepository;
         this.formSummaryService = formSummaryService;
         this.formVersionRepository = formVersionRepository;
+        this.channelOrder = channelProperties.channels();
     }
 
     /**
@@ -108,7 +109,7 @@ public class ProductionFormService {
 
             Map<String, Map<String, BigDecimal>> chan = channelMonths.getOrDefault(key, new LinkedHashMap<>());
             BigDecimal originalForecast = BigDecimal.ZERO;
-            for (String ch : CHANNEL_ORDER) {
+            for (String ch : channelOrder) {
                 ProductionFormChannelDTO cd = new ProductionFormChannelDTO();
                 cd.setChannel(ch);
                 Map<String, BigDecimal> months = chan.getOrDefault(ch, new LinkedHashMap<>());
@@ -159,7 +160,7 @@ public class ProductionFormService {
 
     /**
      * 依查詢起始/結束月份與庫存整合版本取得生產表單。
-     * 產品來自庫存整合表單；12 通路每月數量與合計來自銷售預估量表單最後版本；合計為各通路每月加總，total 為合計欄位加總；原始預估/差異/備註取自銷售預估量表單最後版本。
+     * 產品來自庫存整合表單；各通路每月數量與合計來自銷售預估量表單最後版本；合計為各通路每月加總，total 為合計欄位加總；原始預估/差異/備註取自銷售預估量表單最後版本。
      */
     @Transactional(readOnly = true)
     public ProductionFormRangeResponse getProductionFormByMonthRange(String startMonth, String endMonth, String inventoryVersion) {
@@ -210,7 +211,7 @@ public class ProductionFormService {
                         currSum = currSum.add(curr);
                     }
                 }
-                while (channelQtys.size() < CHANNEL_ORDER.size()) {
+                while (channelQtys.size() < channelOrder.size()) {
                     channelQtys.add(BigDecimal.ZERO);
                 }
                 channelDataByProductMonth.computeIfAbsent(key, k -> new LinkedHashMap<>()).put(month, channelQtys);
@@ -235,9 +236,9 @@ public class ProductionFormService {
             row.setChannelData(new ArrayList<>());
             Map<String, List<BigDecimal>> productChannelMonths = channelDataByProductMonth.getOrDefault(key, new LinkedHashMap<>());
 
-            for (int chIdx = 0; chIdx < CHANNEL_ORDER.size(); chIdx++) {
+            for (int chIdx = 0; chIdx < channelOrder.size(); chIdx++) {
                 ProductionFormChannelDTO cd = new ProductionFormChannelDTO();
-                cd.setChannel(CHANNEL_ORDER.get(chIdx));
+                cd.setChannel(channelOrder.get(chIdx));
                 BigDecimal channelTotal = BigDecimal.ZERO;
                 for (String m : monthKeys) {
                     List<BigDecimal> list = productChannelMonths.get(m);
@@ -273,7 +274,7 @@ public class ProductionFormService {
 
         ProductionFormRangeResponse resp = new ProductionFormRangeResponse();
         resp.setMonthKeys(monthKeys);
-        resp.setChannelOrder(new ArrayList<>(CHANNEL_ORDER));
+        resp.setChannelOrder(new ArrayList<>(channelOrder));
         resp.setVersions(versions);
         resp.setRows(rows);
         return resp;

@@ -34,7 +34,7 @@ import static org.mockito.Mockito.*;
 @ExtendWith(MockitoExtension.class)
 class GiftSalesForecastServiceTest {
     private static final String MONTH = "202601";
-    private static final String CH = "家樂福";
+    private static final String CH = "康達盛通";
 
     @Mock
     private GiftSalesForecastRepository forecastRepository;

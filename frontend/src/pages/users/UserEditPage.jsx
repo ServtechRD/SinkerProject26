@@ -1,18 +1,20 @@
 import { useState, useEffect } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { getUserById, updateUser, listRoles } from '../../api/users'
+import { getChannels } from '../../api/channels'
 import { useToast } from '../../components/Toast'
 import './UserPages.css'
-
-const CHANNELS = [
-  'PX + 大全聯', '家樂福', '愛買', '7-11', '全家', 'Ok+萊爾富',
-  '好市多', '楓康', '美聯社', '康是美', '電商', '市面經銷',
-]
 
 export default function UserEditPage() {
   const { id } = useParams()
   const navigate = useNavigate()
   const toast = useToast()
+  const [channelList, setChannelList] = useState([])
+  useEffect(() => {
+    getChannels()
+      .then(setChannelList)
+      .catch((err) => toast.error(err.response?.data?.message || '無法載入通路清單'))
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   const [roles, setRoles] = useState([])
   const [form, setForm] = useState({
@@ -52,12 +54,13 @@ export default function UserEditPage() {
   useEffect(() => {
     setForm((prev) => {
       if (isSales) {
+        if (channelList.length === 0) return prev
         if (prev.channels && prev.channels.length > 0) return prev
-        return { ...prev, channels: [...CHANNELS] }
+        return { ...prev, channels: [...channelList] }
       }
       return { ...prev, channels: [] }
     })
-  }, [isSales])
+  }, [isSales, channelList])
 
   function handleChange(e) {
     const { name, value } = e.target
@@ -76,7 +79,7 @@ export default function UserEditPage() {
   }
 
   function handleChannelsSelectAll() {
-    setForm((prev) => ({ ...prev, channels: [...CHANNELS] }))
+    setForm((prev) => ({ ...prev, channels: [...channelList] }))
     setErrors((prev) => ({ ...prev, channels: '' }))
   }
 
@@ -203,7 +206,7 @@ export default function UserEditPage() {
               </button>
             </div>
             <div className="channel-checkboxes">
-              {CHANNELS.map((ch) => (
+              {channelList.map((ch) => (
                 <label key={ch}>
                   <input type="checkbox" checked={form.channels.includes(ch)}
                     onChange={() => handleChannelToggle(ch)} disabled={submitting} />

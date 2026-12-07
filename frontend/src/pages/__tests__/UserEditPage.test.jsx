@@ -12,6 +12,11 @@ vi.mock('react-router-dom', async () => {
   return { ...actual, useNavigate: () => mockNavigate }
 })
 
+vi.mock('../../api/channels', () => ({
+  getChannels: vi.fn().mockResolvedValue(['經銷', '康達盛通', '愛買', '楓康', '美廉社', '康是美', '全聯',
+    '大全聯', '電商', '7-11', '全家', '萊爾富', 'OK便利', '好市多']),
+}))
+
 vi.mock('../../api/users', () => ({
   getUserById: vi.fn(),
   updateUser: vi.fn(),
@@ -113,11 +118,11 @@ describe('UserEditPage', () => {
     getUserById.mockResolvedValue({
       ...MOCK_USER,
       role: { id: 2, code: 'sales', name: 'Sales' },
-      channels: ['PX + 大全聯'],
+      channels: ['全聯'],
     })
     renderPage()
     await waitFor(() => {
-      expect(screen.getByText('PX + 大全聯')).toBeInTheDocument()
+      expect(screen.getByText('全聯')).toBeInTheDocument()
     })
   })
 })

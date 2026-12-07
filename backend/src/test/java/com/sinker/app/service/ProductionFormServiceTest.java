@@ -1,5 +1,9 @@
 package com.sinker.app.service;
 
+import com.sinker.app.config.ChannelProperties;
+
+import com.sinker.app.config.TestChannels;
+
 import com.sinker.app.dto.forecast.ChannelCellDTO;
 import com.sinker.app.dto.forecast.FormSummaryResponse;
 import com.sinker.app.dto.forecast.FormSummaryRowDTO;
@@ -17,6 +21,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.math.BigDecimal;
@@ -29,7 +34,7 @@ import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
 class ProductionFormServiceTest {
-    private static final String CH = "PX + 大全聯";
+    private static final String CH = "全聯";
 
     @Mock
     private SalesForecastRepository salesForecastRepository;
@@ -41,6 +46,9 @@ class ProductionFormServiceTest {
     private FormSummaryService formSummaryService;
     @Mock
     private SalesForecastFormVersionRepository formVersionRepository;
+
+    @Spy
+    private ChannelProperties channelProperties = TestChannels.PROPS;
 
     @InjectMocks
     private ProductionFormService service;

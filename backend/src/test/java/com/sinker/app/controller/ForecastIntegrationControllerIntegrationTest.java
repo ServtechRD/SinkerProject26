@@ -65,19 +65,19 @@ class ForecastIntegrationControllerIntegrationTest {
     void queryIntegration_success_withData() throws Exception {
         // Insert test data for version 1
         jdbc.update("INSERT INTO sales_forecast (month, channel, product_code, product_name, category, spec, warehouse_location, quantity, version) " +
-                "VALUES (?, '家樂福', 'P001', '可口可樂', '01飲料類', '600ml*24入', 'A01', 100.00, ?)", TEST_MONTH, VERSION_1);
+                "VALUES (?, '康達盛通', 'P001', '可口可樂', '01飲料類', '600ml*24入', 'A01', 100.00, ?)", TEST_MONTH, VERSION_1);
         jdbc.update("INSERT INTO sales_forecast (month, channel, product_code, product_name, category, spec, warehouse_location, quantity, version) " +
                 "VALUES (?, '愛買', 'P001', '可口可樂', '01飲料類', '600ml*24入', 'A01', 50.00, ?)", TEST_MONTH, VERSION_1);
         jdbc.update("INSERT INTO sales_forecast (month, channel, product_code, product_name, category, spec, warehouse_location, quantity, version) " +
-                "VALUES (?, '711', 'P001', '可口可樂', '01飲料類', '600ml*24入', 'A01', 75.00, ?)", TEST_MONTH, VERSION_1);
+                "VALUES (?, '7-11', 'P001', '可口可樂', '01飲料類', '600ml*24入', 'A01', 75.00, ?)", TEST_MONTH, VERSION_1);
 
         // Insert version 2 with updated quantities
         jdbc.update("INSERT INTO sales_forecast (month, channel, product_code, product_name, category, spec, warehouse_location, quantity, version) " +
-                "VALUES (?, '家樂福', 'P001', '可口可樂', '01飲料類', '600ml*24入', 'A01', 120.00, ?)", TEST_MONTH, VERSION_2);
+                "VALUES (?, '康達盛通', 'P001', '可口可樂', '01飲料類', '600ml*24入', 'A01', 120.00, ?)", TEST_MONTH, VERSION_2);
         jdbc.update("INSERT INTO sales_forecast (month, channel, product_code, product_name, category, spec, warehouse_location, quantity, version) " +
                 "VALUES (?, '愛買', 'P001', '可口可樂', '01飲料類', '600ml*24入', 'A01', 60.00, ?)", TEST_MONTH, VERSION_2);
         jdbc.update("INSERT INTO sales_forecast (month, channel, product_code, product_name, category, spec, warehouse_location, quantity, version) " +
-                "VALUES (?, '711', 'P001', '可口可樂', '01飲料類', '600ml*24入', 'A01', 80.00, ?)", TEST_MONTH, VERSION_2);
+                "VALUES (?, '7-11', 'P001', '可口可樂', '01飲料類', '600ml*24入', 'A01', 80.00, ?)", TEST_MONTH, VERSION_2);
 
         mockMvc.perform(get("/api/sales-forecast/integration")
                         .param("month", TEST_MONTH)
@@ -88,9 +88,9 @@ class ForecastIntegrationControllerIntegrationTest {
                 .andExpect(jsonPath("$[0].productCode", is("P001")))
                 .andExpect(jsonPath("$[0].productName", is("可口可樂")))
                 .andExpect(jsonPath("$[0].category", is("01飲料類")))
-                .andExpect(jsonPath("$[0].qtyCarrefour", is(120.0)))
-                .andExpect(jsonPath("$[0].qtyAimall", is(60.0)))
-                .andExpect(jsonPath("$[0].qty711", is(80.0)))
+                .andExpect(jsonPath("$[0].channelQuantities['康達盛通']", is(120.0)))
+                .andExpect(jsonPath("$[0].channelQuantities['愛買']", is(60.0)))
+                .andExpect(jsonPath("$[0].channelQuantities['7-11']", is(80.0)))
                 .andExpect(jsonPath("$[0].originalSubtotal", is(260.0)))
                 .andExpect(jsonPath("$[0].difference", is(35.0)))
                 .andExpect(jsonPath("$[0].remarks", is("數量增加")));
@@ -100,7 +100,7 @@ class ForecastIntegrationControllerIntegrationTest {
     void queryIntegration_success_latestVersion() throws Exception {
         // Insert test data for latest version
         jdbc.update("INSERT INTO sales_forecast (month, channel, product_code, product_name, category, spec, warehouse_location, quantity, version) " +
-                "VALUES (?, '家樂福', 'P002', '樂事洋芋片', '02零食類', '150g*12包', 'B02', 50.00, ?)", TEST_MONTH, VERSION_2);
+                "VALUES (?, '康達盛通', 'P002', '樂事洋芋片', '02零食類', '150g*12包', 'B02', 50.00, ?)", TEST_MONTH, VERSION_2);
 
         mockMvc.perform(get("/api/sales-forecast/integration")
                         .param("month", TEST_MONTH)
@@ -131,11 +131,11 @@ class ForecastIntegrationControllerIntegrationTest {
     void queryIntegration_multipleProducts_sortedByCategory() throws Exception {
         // Insert products with different categories
         jdbc.update("INSERT INTO sales_forecast (month, channel, product_code, product_name, category, spec, warehouse_location, quantity, version) " +
-                "VALUES (?, '家樂福', 'P003', '產品3', '03日用品', 'spec3', 'C03', 10.00, ?)", TEST_MONTH, VERSION_1);
+                "VALUES (?, '康達盛通', 'P003', '產品3', '03日用品', 'spec3', 'C03', 10.00, ?)", TEST_MONTH, VERSION_1);
         jdbc.update("INSERT INTO sales_forecast (month, channel, product_code, product_name, category, spec, warehouse_location, quantity, version) " +
-                "VALUES (?, '家樂福', 'P001', '產品1', '01飲料類', 'spec1', 'A01', 20.00, ?)", TEST_MONTH, VERSION_1);
+                "VALUES (?, '康達盛通', 'P001', '產品1', '01飲料類', 'spec1', 'A01', 20.00, ?)", TEST_MONTH, VERSION_1);
         jdbc.update("INSERT INTO sales_forecast (month, channel, product_code, product_name, category, spec, warehouse_location, quantity, version) " +
-                "VALUES (?, '家樂福', 'P002', '產品2', '02零食類', 'spec2', 'B02', 15.00, ?)", TEST_MONTH, VERSION_1);
+                "VALUES (?, '康達盛通', 'P002', '產品2', '02零食類', 'spec2', 'B02', 15.00, ?)", TEST_MONTH, VERSION_1);
 
         mockMvc.perform(get("/api/sales-forecast/integration")
                         .param("month", TEST_MONTH)
@@ -152,13 +152,13 @@ class ForecastIntegrationControllerIntegrationTest {
     void queryIntegration_newProduct_differenceEqualsSubtotal() throws Exception {
         // Version 1: has P000 but not P001
         jdbc.update("INSERT INTO sales_forecast (month, channel, product_code, product_name, category, spec, warehouse_location, quantity, version) " +
-                "VALUES (?, '家樂福', 'P000', '舊產品', '01飲料類', 'spec0', 'A01', 50.00, ?)", TEST_MONTH, VERSION_1);
+                "VALUES (?, '康達盛通', 'P000', '舊產品', '01飲料類', 'spec0', 'A01', 50.00, ?)", TEST_MONTH, VERSION_1);
 
         // Version 2: has both P000 and P001 (P001 is new)
         jdbc.update("INSERT INTO sales_forecast (month, channel, product_code, product_name, category, spec, warehouse_location, quantity, version) " +
-                "VALUES (?, '家樂福', 'P000', '舊產品', '01飲料類', 'spec0', 'A01', 50.00, ?)", TEST_MONTH, VERSION_2);
+                "VALUES (?, '康達盛通', 'P000', '舊產品', '01飲料類', 'spec0', 'A01', 50.00, ?)", TEST_MONTH, VERSION_2);
         jdbc.update("INSERT INTO sales_forecast (month, channel, product_code, product_name, category, spec, warehouse_location, quantity, version) " +
-                "VALUES (?, '家樂福', 'P001', '新產品', '01飲料類', 'spec1', 'A01', 100.00, ?)", TEST_MONTH, VERSION_2);
+                "VALUES (?, '康達盛通', 'P001', '新產品', '01飲料類', 'spec1', 'A01', 100.00, ?)", TEST_MONTH, VERSION_2);
 
         mockMvc.perform(get("/api/sales-forecast/integration")
                         .param("month", TEST_MONTH)
@@ -176,11 +176,11 @@ class ForecastIntegrationControllerIntegrationTest {
     void queryIntegration_decreasedQuantity() throws Exception {
         // Version 1: 200
         jdbc.update("INSERT INTO sales_forecast (month, channel, product_code, product_name, category, spec, warehouse_location, quantity, version) " +
-                "VALUES (?, '家樂福', 'P001', '產品', '01飲料類', 'spec1', 'A01', 200.00, ?)", TEST_MONTH, VERSION_1);
+                "VALUES (?, '康達盛通', 'P001', '產品', '01飲料類', 'spec1', 'A01', 200.00, ?)", TEST_MONTH, VERSION_1);
 
         // Version 2: 150
         jdbc.update("INSERT INTO sales_forecast (month, channel, product_code, product_name, category, spec, warehouse_location, quantity, version) " +
-                "VALUES (?, '家樂福', 'P001', '產品', '01飲料類', 'spec1', 'A01', 150.00, ?)", TEST_MONTH, VERSION_2);
+                "VALUES (?, '康達盛通', 'P001', '產品', '01飲料類', 'spec1', 'A01', 150.00, ?)", TEST_MONTH, VERSION_2);
 
         mockMvc.perform(get("/api/sales-forecast/integration")
                         .param("month", TEST_MONTH)
@@ -195,11 +195,11 @@ class ForecastIntegrationControllerIntegrationTest {
     void queryIntegration_noChange() throws Exception {
         // Version 1: 100
         jdbc.update("INSERT INTO sales_forecast (month, channel, product_code, product_name, category, spec, warehouse_location, quantity, version) " +
-                "VALUES (?, '家樂福', 'P001', '產品', '01飲料類', 'spec1', 'A01', 100.00, ?)", TEST_MONTH, VERSION_1);
+                "VALUES (?, '康達盛通', 'P001', '產品', '01飲料類', 'spec1', 'A01', 100.00, ?)", TEST_MONTH, VERSION_1);
 
         // Version 2: 100 (same)
         jdbc.update("INSERT INTO sales_forecast (month, channel, product_code, product_name, category, spec, warehouse_location, quantity, version) " +
-                "VALUES (?, '家樂福', 'P001', '產品', '01飲料類', 'spec1', 'A01', 100.00, ?)", TEST_MONTH, VERSION_2);
+                "VALUES (?, '康達盛通', 'P001', '產品', '01飲料類', 'spec1', 'A01', 100.00, ?)", TEST_MONTH, VERSION_2);
 
         mockMvc.perform(get("/api/sales-forecast/integration")
                         .param("month", TEST_MONTH)

@@ -18,14 +18,14 @@ const detail = {
   config: { id: 7, month: '202612', autoCloseAt: '2026-12-10T00:00:00', isClosed: true, closedAt: '2026-12-09T16:00:00' },
   closeType: 'AUTO',
   channels: [
-    { channel: '家樂福', salesLastUploadAt: '2026-12-08T09:40:00', giftLastUploadAt: null,
+    { channel: '康達盛通', salesLastUploadAt: '2026-12-08T09:40:00', giftLastUploadAt: null,
       activeWindow: { id: 3, expiresAt: '2026-12-12T18:00:00', reason: '新品追加' }, correctionCount: 2 },
     { channel: '7-11', salesLastUploadAt: null, giftLastUploadAt: null, activeWindow: null, correctionCount: 0 },
   ],
 }
 
 const logs = [
-  { id: 2, createdAt: '2026-12-11T09:15:00', operatorName: '陳美玲', action: 'REOPEN', channel: '家樂福', detail: '期限 2026/12/12 18:00；原因：新品追加' },
+  { id: 2, createdAt: '2026-12-11T09:15:00', operatorName: '陳美玲', action: 'REOPEN', channel: '康達盛通', detail: '期限 2026/12/12 18:00；原因：新品追加' },
   { id: 1, createdAt: '2026-12-10T00:00:00', operatorName: '系統', action: 'AUTO_CLOSE', channel: null, detail: '到達截止時間 2026/12/10 00:00' },
 ]
 
@@ -90,7 +90,7 @@ describe('ForecastConfigDetailPage', () => {
     endReopen.mockResolvedValue()
     renderPage()
     fireEvent.click(await screen.findByRole('button', { name: '提前結束' }))
-    expect(screen.getByText('確定要提前結束『家樂福』的補登嗎？')).toBeInTheDocument()
+    expect(screen.getByText('確定要提前結束『康達盛通』的補登嗎？')).toBeInTheDocument()
     expect(endReopen).not.toHaveBeenCalled()
     fireEvent.click(screen.getByRole('button', { name: '確定結束' }))
     await waitFor(() => expect(endReopen).toHaveBeenCalledWith('7', 3))
@@ -101,7 +101,7 @@ describe('ForecastConfigDetailPage', () => {
     renderPage()
     fireEvent.click(await screen.findByRole('button', { name: '提前結束' }))
     fireEvent.click(screen.getByRole('button', { name: '取消' }))
-    expect(screen.queryByText('確定要提前結束『家樂福』的補登嗎？')).not.toBeInTheDocument()
+    expect(screen.queryByText('確定要提前結束『康達盛通』的補登嗎？')).not.toBeInTheDocument()
     expect(endReopen).not.toHaveBeenCalled()
   })
 

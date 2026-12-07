@@ -1,5 +1,6 @@
 package com.sinker.app.service;
 
+import com.sinker.app.config.ChannelProperties;
 import com.sinker.app.dto.forecast.ConfigResponse;
 import com.sinker.app.dto.forecast.EditStatusResponse;
 import com.sinker.app.dto.forecast.FormDetailResponse;
@@ -33,6 +34,7 @@ public class ForecastFormDetailService {
     private final FormLogService formLogService;
     private final FormSummaryService formSummaryService;
     private final ForecastEditGuard editGuard;
+    private final ChannelProperties channelProperties;
 
     public ForecastFormDetailService(SalesForecastConfigRepository configRepository,
                                      SalesForecastRepository forecastRepository,
@@ -40,7 +42,8 @@ public class ForecastFormDetailService {
                                      SalesForecastFormLogRepository formLogRepository,
                                      FormLogService formLogService,
                                      FormSummaryService formSummaryService,
-                                     ForecastEditGuard editGuard) {
+                                     ForecastEditGuard editGuard,
+                                     ChannelProperties channelProperties) {
         this.configRepository = configRepository;
         this.forecastRepository = forecastRepository;
         this.giftForecastRepository = giftForecastRepository;
@@ -48,6 +51,7 @@ public class ForecastFormDetailService {
         this.formLogService = formLogService;
         this.formSummaryService = formSummaryService;
         this.editGuard = editGuard;
+        this.channelProperties = channelProperties;
     }
 
     @Transactional(readOnly = true)
@@ -58,8 +62,7 @@ public class ForecastFormDetailService {
         Map<String, LocalDateTime> salesAt = toChannelMap(forecastRepository.findLastUploadAtByChannel(month));
         Map<String, LocalDateTime> giftAt = toChannelMap(giftForecastRepository.findLastUploadAtByChannel(month));
 
-        // ponytail: 通路清單沿用 CHANNEL_ORDER，R3 通路主檔上線後改讀主檔
-        List<FormDetailResponse.ChannelStatus> channels = FormSummaryService.CHANNEL_ORDER.stream()
+        List<FormDetailResponse.ChannelStatus> channels = channelProperties.channels().stream()
                 .map(ch -> new FormDetailResponse.ChannelStatus(
                         ch,
                         salesAt.get(ch),

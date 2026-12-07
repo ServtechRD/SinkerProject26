@@ -43,26 +43,26 @@ class ForecastEditGuardTest {
 
     @Test
     void open_isEditable() {
-        assertDoesNotThrow(() -> guard.assertBusinessEditable(config(false), "家樂福"));
-        assertEquals(ForecastEditGuard.Status.OPEN, guard.status(config(false), "家樂福"));
+        assertDoesNotThrow(() -> guard.assertBusinessEditable(config(false), "康達盛通"));
+        assertEquals(ForecastEditGuard.Status.OPEN, guard.status(config(false), "康達盛通"));
         verifyNoInteractions(windowRepository);
     }
 
     @Test
     void closedWithoutWindow_throws() {
-        when(windowRepository.findFirstByMonthAndChannelAndEndedAtIsNullAndExpiresAtAfter("202612", "家樂福", NOW))
+        when(windowRepository.findFirstByMonthAndChannelAndEndedAtIsNullAndExpiresAtAfter("202612", "康達盛通", NOW))
                 .thenReturn(Optional.empty());
-        assertThrows(AccessDeniedException.class, () -> guard.assertBusinessEditable(config(true), "家樂福"));
-        assertEquals(ForecastEditGuard.Status.CLOSED, guard.status(config(true), "家樂福"));
+        assertThrows(AccessDeniedException.class, () -> guard.assertBusinessEditable(config(true), "康達盛通"));
+        assertEquals(ForecastEditGuard.Status.CLOSED, guard.status(config(true), "康達盛通"));
     }
 
     @Test
     void closedWithActiveWindow_isEditable() {
         SalesForecastReopenWindow w = new SalesForecastReopenWindow();
         w.setExpiresAt(NOW.plusHours(1));
-        when(windowRepository.findFirstByMonthAndChannelAndEndedAtIsNullAndExpiresAtAfter("202612", "家樂福", NOW))
+        when(windowRepository.findFirstByMonthAndChannelAndEndedAtIsNullAndExpiresAtAfter("202612", "康達盛通", NOW))
                 .thenReturn(Optional.of(w));
-        assertDoesNotThrow(() -> guard.assertBusinessEditable(config(true), "家樂福"));
-        assertEquals(ForecastEditGuard.Status.REOPENED, guard.status(config(true), "家樂福"));
+        assertDoesNotThrow(() -> guard.assertBusinessEditable(config(true), "康達盛通"));
+        assertEquals(ForecastEditGuard.Status.REOPENED, guard.status(config(true), "康達盛通"));
     }
 }

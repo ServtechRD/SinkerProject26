@@ -8,7 +8,7 @@ vi.mock('../../../api/forecastConfig', () => ({ reopenChannels: vi.fn() }))
 import { reopenChannels } from '../../../api/forecastConfig'
 
 const channels = [
-  { channel: '家樂福', activeWindow: null, correctionCount: 2 },
+  { channel: '康達盛通', activeWindow: null, correctionCount: 2 },
   { channel: '愛買', activeWindow: null, correctionCount: 0 },
   { channel: '7-11', activeWindow: { id: 9, expiresAt: '2026-12-11T18:00:00', reason: 'x' }, correctionCount: 0 },
 ]
@@ -50,21 +50,21 @@ describe('ReopenDialog', () => {
   it('選到已有生管修正的通路時顯示覆蓋提醒', () => {
     renderDialog()
     expect(screen.queryByText(/將覆蓋此通路數量/)).not.toBeInTheDocument()
-    fireEvent.click(screen.getByLabelText('家樂福'))
-    expect(screen.getByText(/家樂福（2 筆）/)).toBeInTheDocument()
+    fireEvent.click(screen.getByLabelText('康達盛通'))
+    expect(screen.getByText(/康達盛通（2 筆）/)).toBeInTheDocument()
     expect(screen.getByText(/將覆蓋此通路數量/)).toBeInTheDocument()
   })
 
   it('送出可複選通路並呼叫 onSuccess', async () => {
     reopenChannels.mockResolvedValue()
     const { onSuccess } = renderDialog()
-    fireEvent.click(screen.getByLabelText('家樂福'))
+    fireEvent.click(screen.getByLabelText('康達盛通'))
     fireEvent.click(screen.getByLabelText('愛買'))
     fireEvent.change(screen.getByLabelText('補登截止時間'), { target: { value: '2026-12-12T18:00' } })
     fireEvent.change(screen.getByLabelText('開放原因'), { target: { value: ' 新品追加 ' } })
     fireEvent.click(screen.getByRole('button', { name: '確認開放' }))
     await waitFor(() => expect(reopenChannels).toHaveBeenCalledWith('7', {
-      channels: ['家樂福', '愛買'], expiresAt: '2026-12-12T18:00', reason: '新品追加',
+      channels: ['康達盛通', '愛買'], expiresAt: '2026-12-12T18:00', reason: '新品追加',
     }))
     expect(onSuccess).toHaveBeenCalled()
   })

@@ -1,5 +1,7 @@
 package com.sinker.app.service;
 
+import com.sinker.app.config.TestChannels;
+
 import com.sinker.app.dto.forecast.ReopenRequest;
 import com.sinker.app.entity.FormLogAction;
 import com.sinker.app.entity.SalesForecastConfig;
@@ -40,7 +42,7 @@ class ReopenServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new ReopenService(configRepository, windowRepository, formLogService, formSummaryService, CLOCK);
+        service = new ReopenService(configRepository, windowRepository, formLogService, formSummaryService, CLOCK, TestChannels.PROPS);
     }
 
     private static SalesForecastConfig config(boolean closed) {
@@ -63,7 +65,7 @@ class ReopenServiceTest {
     void open_notClosed_throws() {
         when(configRepository.findById(1)).thenReturn(Optional.of(config(false)));
         IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
-                () -> service.open(1, request("2026-12-12T18:00", "家樂福"), 7L));
+                () -> service.open(1, request("2026-12-12T18:00", "康達盛通"), 7L));
         assertTrue(ex.getMessage().contains("尚未結束新增"));
     }
 
@@ -71,7 +73,7 @@ class ReopenServiceTest {
     void open_expiresNotInFuture_throws() {
         when(configRepository.findById(1)).thenReturn(Optional.of(config(true)));
         assertThrows(IllegalArgumentException.class,
-                () -> service.open(1, request("2026-12-10T08:00", "家樂福"), 7L));
+                () -> service.open(1, request("2026-12-10T08:00", "康達盛通"), 7L));
     }
 
     @Test
@@ -80,7 +82,7 @@ class ReopenServiceTest {
         when(configRepository.findById(1)).thenReturn(Optional.of(config(true)));
         when(formSummaryService.hasReopenBase("202612")).thenReturn(true);
 
-        service.open(1, request("2027-03-31T18:00", "家樂福"), 7L);
+        service.open(1, request("2027-03-31T18:00", "康達盛通"), 7L);
 
         verify(windowRepository, times(1)).save(any(SalesForecastReopenWindow.class));
     }
@@ -95,11 +97,11 @@ class ReopenServiceTest {
     @Test
     void open_channelAlreadyReopened_throwsAndSavesNothing() {
         when(configRepository.findById(1)).thenReturn(Optional.of(config(true)));
-        when(windowRepository.existsByMonthAndChannelAndEndedAtIsNull("202612", "家樂福")).thenReturn(false);
+        when(windowRepository.existsByMonthAndChannelAndEndedAtIsNull("202612", "康達盛通")).thenReturn(false);
         when(windowRepository.existsByMonthAndChannelAndEndedAtIsNull("202612", "愛買")).thenReturn(true);
 
         IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
-                () -> service.open(1, request("2026-12-12T18:00", "家樂福", "愛買"), 7L));
+                () -> service.open(1, request("2026-12-12T18:00", "康達盛通", "愛買"), 7L));
 
         assertTrue(ex.getMessage().contains("愛買"));
         verify(windowRepository, never()).save(any());
@@ -112,7 +114,7 @@ class ReopenServiceTest {
         when(formSummaryService.hasReopenBase("202612")).thenReturn(false);
 
         IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
-                () -> service.open(1, request("2026-12-12T18:00", "家樂福", "愛買"), 7L));
+                () -> service.open(1, request("2026-12-12T18:00", "康達盛通", "愛買"), 7L));
 
         assertTrue(ex.getMessage().contains("沒有生管表單版本資料"));
         verify(windowRepository, never()).save(any());
@@ -124,18 +126,18 @@ class ReopenServiceTest {
         when(configRepository.findById(1)).thenReturn(Optional.of(config(true)));
         when(formSummaryService.hasReopenBase("202612")).thenReturn(true);
 
-        service.open(1, request("2026-12-15T08:00", "家樂福", "愛買"), 7L);
+        service.open(1, request("2026-12-15T08:00", "康達盛通", "愛買"), 7L);
 
         ArgumentCaptor<SalesForecastReopenWindow> captor = ArgumentCaptor.forClass(SalesForecastReopenWindow.class);
         verify(windowRepository, times(2)).save(captor.capture());
         SalesForecastReopenWindow first = captor.getAllValues().get(0);
         assertEquals("202612", first.getMonth());
-        assertEquals("家樂福", first.getChannel());
+        assertEquals("康達盛通", first.getChannel());
         assertEquals(LocalDateTime.of(2026, 12, 15, 8, 0), first.getExpiresAt());
         assertEquals(7L, first.getOpenedBy());
         assertEquals(NOW, first.getOpenedAt());
         assertNull(first.getEndedAt());
-        verify(formLogService).record(eq("202612"), eq("家樂福"), eq(FormLogAction.REOPEN), eq(7L), contains("全聯新品提案追加"));
+        verify(formLogService).record(eq("202612"), eq("康達盛通"), eq(FormLogAction.REOPEN), eq(7L), contains("全聯新品提案追加"));
         verify(formLogService).record(eq("202612"), eq("愛買"), eq(FormLogAction.REOPEN), eq(7L), anyString());
     }
 
@@ -151,10 +153,10 @@ class ReopenServiceTest {
 
     @Test
     void end_mergesChannelAndMarksWindow() {
-        SalesForecastReopenWindow w = window(3, "202612", "家樂福");
+        SalesForecastReopenWindow w = window(3, "202612", "康達盛通");
         when(configRepository.findById(1)).thenReturn(Optional.of(config(true)));
         when(windowRepository.findById(3)).thenReturn(Optional.of(w));
-        when(formSummaryService.mergeReopenedChannels(eq("202612"), eq(java.util.Set.of("家樂福")), contains("家樂福")))
+        when(formSummaryService.mergeReopenedChannels(eq("202612"), eq(java.util.Set.of("康達盛通")), contains("康達盛通")))
                 .thenReturn(3);
 
         service.end(1, 3, 7L);
@@ -163,12 +165,12 @@ class ReopenServiceTest {
         assertEquals(7L, w.getEndedBy());
         assertEquals("form_v3", w.getMergedVersion());
         verify(windowRepository).save(w);
-        verify(formLogService).record(eq("202612"), eq("家樂福"), eq(FormLogAction.REOPEN_END), eq(7L), contains("form_v3"));
+        verify(formLogService).record(eq("202612"), eq("康達盛通"), eq(FormLogAction.REOPEN_END), eq(7L), contains("form_v3"));
     }
 
     @Test
     void end_alreadyEnded_throws() {
-        SalesForecastReopenWindow w = window(3, "202612", "家樂福");
+        SalesForecastReopenWindow w = window(3, "202612", "康達盛通");
         w.setEndedAt(NOW.minusHours(1));
         when(configRepository.findById(1)).thenReturn(Optional.of(config(true)));
         when(windowRepository.findById(3)).thenReturn(Optional.of(w));
@@ -178,7 +180,7 @@ class ReopenServiceTest {
 
     @Test
     void findExpiredMonths_returnsDistinctMonthsInOrder() {
-        SalesForecastReopenWindow a = window(1, "202612", "家樂福");
+        SalesForecastReopenWindow a = window(1, "202612", "康達盛通");
         SalesForecastReopenWindow b = window(2, "202612", "愛買");
         SalesForecastReopenWindow c = window(3, "202701", "全家");
         when(windowRepository.findByEndedAtIsNullAndExpiresAtLessThanEqual(NOW)).thenReturn(List.of(a, b, c));
@@ -188,11 +190,11 @@ class ReopenServiceTest {
 
     @Test
     void finishExpiredMonth_groupsSameMonthIntoOneVersion() {
-        SalesForecastReopenWindow a = window(1, "202612", "家樂福");
+        SalesForecastReopenWindow a = window(1, "202612", "康達盛通");
         SalesForecastReopenWindow b = window(2, "202612", "愛買");
         when(windowRepository.findByMonthAndEndedAtIsNullAndExpiresAtLessThanEqual("202612", NOW))
                 .thenReturn(List.of(a, b));
-        when(formSummaryService.mergeReopenedChannels(eq("202612"), eq(java.util.Set.of("家樂福", "愛買")), anyString()))
+        when(formSummaryService.mergeReopenedChannels(eq("202612"), eq(java.util.Set.of("康達盛通", "愛買")), anyString()))
                 .thenReturn(4);
 
         int count = service.finishExpiredMonth("202612");

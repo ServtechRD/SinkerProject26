@@ -211,10 +211,10 @@ class SalesForecastMigrationTest {
     void testDecimalPrecision() {
         jdbc.update(
                 "INSERT INTO sales_forecast (month, channel, product_code, quantity, version) " +
-                "VALUES ('202601', '家樂福', 'T014P002', 12345678.99, '2026/01/01 00:00:00(家樂福)')");
+                "VALUES ('202601', '康達盛通', 'T014P002', 12345678.99, '2026/01/01 00:00:00(康達盛通)')");
         jdbc.update(
                 "INSERT INTO sales_forecast (month, channel, product_code, quantity, version) " +
-                "VALUES ('202601', '家樂福', 'T014P003', 0.01, '2026/01/01 00:00:00(家樂福)')");
+                "VALUES ('202601', '康達盛通', 'T014P003', 0.01, '2026/01/01 00:00:00(康達盛通)')");
 
         BigDecimal qty1 = jdbc.queryForObject(
                 "SELECT quantity FROM sales_forecast WHERE product_code = 'T014P002'", BigDecimal.class);
@@ -230,7 +230,7 @@ class SalesForecastMigrationTest {
     void testDefaultValues() {
         jdbc.update(
                 "INSERT INTO sales_forecast (month, channel, product_code, quantity, version) " +
-                "VALUES ('202602', '家樂福', 'T014P004', 50.00, '2026/02/01 08:00:00(家樂福)')");
+                "VALUES ('202602', '康達盛通', 'T014P004', 50.00, '2026/02/01 08:00:00(康達盛通)')");
 
         Map<String, Object> row = jdbc.queryForMap(
                 "SELECT is_modified, created_at, updated_at FROM sales_forecast WHERE product_code = 'T014P004'");
@@ -384,7 +384,7 @@ class SalesForecastMigrationTest {
     void testRequiredColumns() {
         // Without month
         assertThrows(Exception.class, () ->
-                jdbc.update("INSERT INTO sales_forecast (channel, product_code, quantity, version) VALUES ('家樂福', 'T014PX', 1.00, 'v1')"),
+                jdbc.update("INSERT INTO sales_forecast (channel, product_code, quantity, version) VALUES ('康達盛通', 'T014PX', 1.00, 'v1')"),
                 "Insert without month should throw");
 
         // Without channel
@@ -394,17 +394,17 @@ class SalesForecastMigrationTest {
 
         // Without product_code
         assertThrows(Exception.class, () ->
-                jdbc.update("INSERT INTO sales_forecast (month, channel, quantity, version) VALUES ('202601', '家樂福', 1.00, 'v1')"),
+                jdbc.update("INSERT INTO sales_forecast (month, channel, quantity, version) VALUES ('202601', '康達盛通', 1.00, 'v1')"),
                 "Insert without product_code should throw");
 
         // Without quantity
         assertThrows(Exception.class, () ->
-                jdbc.update("INSERT INTO sales_forecast (month, channel, product_code, version) VALUES ('202601', '家樂福', 'T014PX', 'v1')"),
+                jdbc.update("INSERT INTO sales_forecast (month, channel, product_code, version) VALUES ('202601', '康達盛通', 'T014PX', 'v1')"),
                 "Insert without quantity should throw");
 
         // Without version
         assertThrows(Exception.class, () ->
-                jdbc.update("INSERT INTO sales_forecast (month, channel, product_code, quantity) VALUES ('202601', '家樂福', 'T014PX', 1.00)"),
+                jdbc.update("INSERT INTO sales_forecast (month, channel, product_code, quantity) VALUES ('202601', '康達盛通', 'T014PX', 1.00)"),
                 "Insert without version should throw");
     }
 

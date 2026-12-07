@@ -42,7 +42,7 @@ class SalesForecastControllerIntegrationTest {
     @MockBean private ErpProductService erpProductService;
 
     private static final String MONTH = "209901";
-    private static final String CHANNEL = "家樂福";
+    private static final String CHANNEL = "康達盛通";
 
     private String adminToken;
     private Long adminId;

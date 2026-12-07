@@ -16,6 +16,10 @@ vi.mock('../../../api/forecastIntegration', () => ({
   exportIntegrationExcel: vi.fn(),
 }))
 
+vi.mock('../../../api/channels', () => ({
+  getChannels: vi.fn().mockResolvedValue(['經銷', '康達盛通', '全聯']),
+}))
+
 import { listConfigs } from '../../../api/forecastConfig'
 import {
   getIntegrationVersions,
@@ -49,18 +53,7 @@ const mockIntegrationData = [
     spec: '500ml',
     productName: '測試產品1',
     productCode: 'P001',
-    pxDaQuanLian: 100,
-    jiaLeFu: 50,
-    aiMai: 30,
-    sevenEleven: 40,
-    quanJia: 20,
-    okLaiErFu: 10,
-    haoShiDuo: 60,
-    fengKang: 25,
-    meiLianShe: 15,
-    kangShiMei: 12,
-    dianShang: 80,
-    shiFanJingXiao: 45,
+    channelQuantities: { '經銷': 0, '康達盛通': 120, '全聯': 30 },
     originalSubtotal: 487,
     difference: 10,
     remarks: '數量增加',
@@ -71,18 +64,7 @@ const mockIntegrationData = [
     spec: '1kg',
     productName: '測試產品2',
     productCode: 'P002',
-    pxDaQuanLian: 200,
-    jiaLeFu: 100,
-    aiMai: 60,
-    sevenEleven: 80,
-    quanJia: 40,
-    okLaiErFu: 20,
-    haoShiDuo: 120,
-    fengKang: 50,
-    meiLianShe: 30,
-    kangShiMei: 24,
-    dianShang: 160,
-    shiFanJingXiao: 90,
+    channelQuantities: { '經銷': 0, '康達盛通': 240, '全聯': 60 },
     originalSubtotal: 974,
     difference: -20,
     remarks: '數量減少',
@@ -137,7 +119,7 @@ describe('ForecastIntegrationPage', () => {
       expect(screen.getByLabelText('月份')).toBeInTheDocument()
     })
 
-    expect(screen.getByText('銷售預測整合 - 12 通路')).toBeInTheDocument()
+    expect(screen.getByText('銷售預測整合')).toBeInTheDocument()
   })
 
   it('loads versions when month selected', async () => {
@@ -189,7 +171,7 @@ describe('ForecastIntegrationPage', () => {
     expect(screen.getByText('測試產品2')).toBeInTheDocument()
   })
 
-  it('displays table with all 20 columns', async () => {
+  it('displays table with dynamic channel columns', async () => {
     listConfigs.mockResolvedValue(mockConfigs)
     getIntegrationVersions.mockResolvedValue(mockVersions)
     getIntegrationData.mockResolvedValue(mockIntegrationData)
@@ -221,18 +203,14 @@ describe('ForecastIntegrationPage', () => {
     expect(screen.getByText('貨品規格')).toBeInTheDocument()
     expect(screen.getByText('品名')).toBeInTheDocument()
     expect(screen.getByText('品號')).toBeInTheDocument()
-    expect(screen.getByText('PX + 大全聯')).toBeInTheDocument()
-    expect(screen.getByText('家樂福')).toBeInTheDocument()
-    expect(screen.getByText('愛買')).toBeInTheDocument()
-    expect(screen.getByText('7-11')).toBeInTheDocument()
-    expect(screen.getByText('全家')).toBeInTheDocument()
-    expect(screen.getByText('Ok+萊爾富')).toBeInTheDocument()
-    expect(screen.getByText('好市多')).toBeInTheDocument()
-    expect(screen.getByText('楓康')).toBeInTheDocument()
-    expect(screen.getByText('美聯社')).toBeInTheDocument()
-    expect(screen.getByText('康是美')).toBeInTheDocument()
-    expect(screen.getByText('電商')).toBeInTheDocument()
-    expect(screen.getByText('市面經銷')).toBeInTheDocument()
+    expect(screen.getByText('經銷')).toBeInTheDocument()
+    expect(screen.getByText('康達盛通')).toBeInTheDocument()
+    expect(screen.getByText('全聯')).toBeInTheDocument()
+    // 表頭依通路清單順序
+    const headers = screen.getAllByRole('columnheader').map((th) => th.textContent)
+    expect(headers.slice(5, 8)).toEqual(['經銷', '康達盛通', '全聯'])
+    // 通路欄位讀 channelQuantities
+    expect(screen.getByText('120.00')).toBeInTheDocument()
     expect(screen.getByText('原始小計')).toBeInTheDocument()
     expect(screen.getByText('差異')).toBeInTheDocument()
     expect(screen.getByText('備註')).toBeInTheDocument()

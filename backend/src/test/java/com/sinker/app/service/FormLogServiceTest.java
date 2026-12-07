@@ -42,13 +42,13 @@ class FormLogServiceTest {
 
     @Test
     void record_savesWithTaipeiTimeAndTruncatesDetail() {
-        service.record("202612", "家樂福", FormLogAction.REOPEN, 5L, "x".repeat(600));
+        service.record("202612", "康達盛通", FormLogAction.REOPEN, 5L, "x".repeat(600));
 
         ArgumentCaptor<SalesForecastFormLog> captor = ArgumentCaptor.forClass(SalesForecastFormLog.class);
         verify(repository).save(captor.capture());
         SalesForecastFormLog saved = captor.getValue();
         assertEquals("202612", saved.getMonth());
-        assertEquals("家樂福", saved.getChannel());
+        assertEquals("康達盛通", saved.getChannel());
         assertEquals(FormLogAction.REOPEN, saved.getAction());
         assertEquals(5L, saved.getOperatorId());
         assertEquals(500, saved.getDetail().length());

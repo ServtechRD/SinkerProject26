@@ -6,6 +6,11 @@ import AuthContext from '../../../contexts/AuthContext'
 import { ToastProvider } from '../../../components/Toast'
 import ForecastUploadPage from '../ForecastUploadPage'
 
+vi.mock('../../../api/channels', () => ({
+  getChannels: vi.fn().mockResolvedValue(['經銷', '康達盛通', '愛買', '楓康', '美廉社', '康是美', '全聯',
+    '大全聯', '電商', '7-11', '全家', '萊爾富', 'OK便利', '好市多']),
+}))
+
 vi.mock('../../../api/forecastConfig', () => ({
   listConfigs: vi.fn(),
   getEditStatus: vi.fn(),
@@ -57,7 +62,7 @@ const mockConfigs = [
   },
 ]
 
-async function selectMonthChannelAndQuery(user, { month = '202601', channel = '家樂福' } = {}) {
+async function selectMonthChannelAndQuery(user, { month = '202601', channel = '康達盛通' } = {}) {
   await waitFor(() => expect(screen.getByLabelText('月份', { exact: false })).toBeInTheDocument())
   await user.selectOptions(screen.getByLabelText('月份', { exact: false }), month)
   await user.selectOptions(screen.getByLabelText('通路', { exact: false }), channel)
@@ -99,7 +104,7 @@ describe('ForecastUploadPage', () => {
 
   it('renders loading state during fetch', () => {
     listConfigs.mockImplementation(() => new Promise(() => {}))
-    renderPage({ permissions: ['sales_forecast.upload'], channels: ['家樂福'] })
+    renderPage({ permissions: ['sales_forecast.upload'], channels: ['康達盛通'] })
 
     expect(screen.getByText('載入中...')).toBeInTheDocument()
   })
@@ -115,7 +120,7 @@ describe('ForecastUploadPage', () => {
 
   it('allows access with only update_after_closed permission', async () => {
     listConfigs.mockResolvedValue(mockConfigs)
-    renderPage({ permissions: ['sales_forecast.update_after_closed'], channels: ['家樂福'] })
+    renderPage({ permissions: ['sales_forecast.update_after_closed'], channels: ['康達盛通'] })
 
     await waitFor(() => {
       expect(screen.getByRole('heading', { name: '銷售預估量表單上傳' })).toBeInTheDocument()
@@ -125,7 +130,7 @@ describe('ForecastUploadPage', () => {
 
   it('shows access denied when listConfigs returns 403', async () => {
     listConfigs.mockRejectedValue({ response: { status: 403 } })
-    renderPage({ permissions: ['sales_forecast.upload'], channels: ['家樂福'] })
+    renderPage({ permissions: ['sales_forecast.upload'], channels: ['康達盛通'] })
 
     await waitFor(() => {
       expect(screen.getByText('您沒有權限檢視此頁面')).toBeInTheDocument()
@@ -134,7 +139,7 @@ describe('ForecastUploadPage', () => {
 
   it('toasts when listConfigs fails without 403', async () => {
     listConfigs.mockRejectedValue(new Error('network'))
-    renderPage({ permissions: ['sales_forecast.upload'], channels: ['家樂福'] })
+    renderPage({ permissions: ['sales_forecast.upload'], channels: ['康達盛通'] })
 
     await waitFor(() => {
       expect(screen.getByText('無法載入月份設定')).toBeInTheDocument()
@@ -156,17 +161,17 @@ describe('ForecastUploadPage', () => {
         quantity: 5,
       },
     ])
-    renderPage({ permissions: ['sales_forecast.upload'], channels: ['家樂福'] })
+    renderPage({ permissions: ['sales_forecast.upload'], channels: ['康達盛通'] })
 
     await waitFor(() => {
       expect(screen.getByLabelText('月份', { exact: false })).toBeInTheDocument()
     })
     await user.selectOptions(screen.getByLabelText('月份', { exact: false }), '202601')
-    await user.selectOptions(screen.getByLabelText('通路', { exact: false }), '家樂福')
+    await user.selectOptions(screen.getByLabelText('通路', { exact: false }), '康達盛通')
     await user.click(screen.getByRole('button', { name: '查詢' }))
 
     await waitFor(() => {
-      expect(getForecastVersions).toHaveBeenCalledWith('202601', '家樂福')
+      expect(getForecastVersions).toHaveBeenCalledWith('202601', '康達盛通')
       expect(getForecastList).toHaveBeenCalled()
       expect(screen.getByText('N1')).toBeInTheDocument()
     })
@@ -176,11 +181,11 @@ describe('ForecastUploadPage', () => {
     const user = userEvent.setup()
     listConfigs.mockResolvedValue(mockConfigs)
     getForecastVersions.mockRejectedValue(new Error('fail'))
-    renderPage({ permissions: ['sales_forecast.upload'], channels: ['家樂福'] })
+    renderPage({ permissions: ['sales_forecast.upload'], channels: ['康達盛通'] })
 
     await waitFor(() => expect(screen.getByLabelText('月份', { exact: false })).toBeInTheDocument())
     await user.selectOptions(screen.getByLabelText('月份', { exact: false }), '202601')
-    await user.selectOptions(screen.getByLabelText('通路', { exact: false }), '家樂福')
+    await user.selectOptions(screen.getByLabelText('通路', { exact: false }), '康達盛通')
     await user.click(screen.getByRole('button', { name: '查詢' }))
 
     await waitFor(() => {
@@ -199,10 +204,10 @@ describe('ForecastUploadPage', () => {
     global.URL.revokeObjectURL = revokeObjectURL
 
     try {
-      renderPage({ permissions: ['sales_forecast.upload'], channels: ['家樂福'] })
+      renderPage({ permissions: ['sales_forecast.upload'], channels: ['康達盛通'] })
       await waitFor(() => expect(screen.getByLabelText('月份', { exact: false })).toBeInTheDocument())
       await user.selectOptions(screen.getByLabelText('月份', { exact: false }), '202601')
-      await user.selectOptions(screen.getByLabelText('通路', { exact: false }), '家樂福')
+      await user.selectOptions(screen.getByLabelText('通路', { exact: false }), '康達盛通')
       await user.click(screen.getByRole('button', { name: '下載 CSV 範本' }))
 
       expect(createObjectURL).toHaveBeenCalled()
@@ -216,7 +221,7 @@ describe('ForecastUploadPage', () => {
   it('shows upload closed hint for closed month', async () => {
     const user = userEvent.setup()
     listConfigs.mockResolvedValue(mockConfigs)
-    renderPage({ permissions: ['sales_forecast.upload'], channels: ['家樂福'] })
+    renderPage({ permissions: ['sales_forecast.upload'], channels: ['康達盛通'] })
 
     await waitFor(() => expect(screen.getByLabelText('月份', { exact: false })).toBeInTheDocument())
     await user.selectOptions(screen.getByLabelText('月份', { exact: false }), '202512')
@@ -235,12 +240,12 @@ describe('ForecastUploadPage', () => {
     await user.selectOptions(screen.getByLabelText('月份', { exact: false }), '202601')
 
     expect(screen.getByRole('option', { name: '7-11' })).toBeInTheDocument()
-    expect(screen.queryByRole('option', { name: '家樂福' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('option', { name: '康達盛通' })).not.toBeInTheDocument()
   })
 
   it('renders form with open months only', async () => {
     listConfigs.mockResolvedValue(mockConfigs)
-    renderPage({ permissions: ['sales_forecast.upload'], channels: ['家樂福'] })
+    renderPage({ permissions: ['sales_forecast.upload'], channels: ['康達盛通'] })
 
     await waitFor(() => {
       expect(screen.getByLabelText('月份', { exact: false })).toBeInTheDocument()
@@ -255,7 +260,7 @@ describe('ForecastUploadPage', () => {
 
   it('shows user authorized channels only', async () => {
     listConfigs.mockResolvedValue(mockConfigs)
-    renderPage({ permissions: ['sales_forecast.upload'], channels: ['家樂福', '7-11'] })
+    renderPage({ permissions: ['sales_forecast.upload'], channels: ['康達盛通', '7-11'] })
 
     await waitFor(() => {
       expect(screen.getByLabelText('通路', { exact: false })).toBeInTheDocument()
@@ -263,26 +268,30 @@ describe('ForecastUploadPage', () => {
 
     const channelSelect = screen.getByLabelText('通路', { exact: false })
     expect(channelSelect).toBeInTheDocument()
-    expect(screen.getByText('家樂福')).toBeInTheDocument()
+    expect(screen.getByText('康達盛通')).toBeInTheDocument()
     expect(screen.getByText('7-11')).toBeInTheDocument()
   })
 
   it('shows all channels for admin', async () => {
     listConfigs.mockResolvedValue(mockConfigs)
-    renderPage({ permissions: ['sales_forecast.upload'], roleCode: 'admin', channels: [] })
+    renderPage({ permissions: ['sales_forecast.upload', 'sales_forecast.view'], roleCode: 'admin', channels: [] })
 
     await waitFor(() => {
       expect(screen.getByLabelText('通路', { exact: false })).toBeInTheDocument()
     })
 
     const channelSelect = screen.getByLabelText('通路', { exact: false })
-    const options = channelSelect.querySelectorAll('option')
-    expect(options.length).toBeGreaterThanOrEqual(1)
+    await waitFor(() => {
+      expect(channelSelect.querySelectorAll('option').length).toBeGreaterThanOrEqual(14)
+    })
+    const names = [...channelSelect.querySelectorAll('option')].map((o) => o.textContent).filter((t) => t && !t.startsWith('請'))
+    expect(names).toHaveLength(14)
+    expect(names[0]).toBe('經銷')
   })
 
   it('disables upload button until all fields filled', async () => {
     listConfigs.mockResolvedValue(mockConfigs)
-    renderPage({ permissions: ['sales_forecast.upload'], channels: ['家樂福'] })
+    renderPage({ permissions: ['sales_forecast.upload'], channels: ['康達盛通'] })
 
     await waitFor(() => {
       expect(screen.getByText('上傳')).toBeInTheDocument()
@@ -295,7 +304,7 @@ describe('ForecastUploadPage', () => {
   it('enables download template button when channel selected', async () => {
     const user = userEvent.setup()
     listConfigs.mockResolvedValue(mockConfigs)
-    renderPage({ permissions: ['sales_forecast.upload'], channels: ['家樂福'] })
+    renderPage({ permissions: ['sales_forecast.upload'], channels: ['康達盛通'] })
 
     await waitFor(() => {
       expect(screen.getByLabelText('通路', { exact: false })).toBeInTheDocument()
@@ -308,7 +317,7 @@ describe('ForecastUploadPage', () => {
     await user.selectOptions(monthSelect, '202601')
 
     const channelSelect = screen.getByLabelText('通路', { exact: false })
-    await user.selectOptions(channelSelect, '家樂福')
+    await user.selectOptions(channelSelect, '康達盛通')
 
     expect(downloadBtn).not.toBeDisabled()
   })
@@ -316,7 +325,7 @@ describe('ForecastUploadPage', () => {
   it('calls downloadTemplate on button click', async () => {
     const user = userEvent.setup()
     listConfigs.mockResolvedValue(mockConfigs)
-    renderPage({ permissions: ['sales_forecast.upload'], channels: ['家樂福'] })
+    renderPage({ permissions: ['sales_forecast.upload'], channels: ['康達盛通'] })
 
     await waitFor(() => {
       expect(screen.getByLabelText('通路', { exact: false })).toBeInTheDocument()
@@ -326,17 +335,17 @@ describe('ForecastUploadPage', () => {
     await user.selectOptions(monthSelect, '202601')
 
     const channelSelect = screen.getByLabelText('通路', { exact: false })
-    await user.selectOptions(channelSelect, '家樂福')
+    await user.selectOptions(channelSelect, '康達盛通')
 
     const downloadBtn = screen.getByText('下載 Excel 範本')
     await user.click(downloadBtn)
 
-    expect(downloadTemplate).toHaveBeenCalledWith('家樂福')
+    expect(downloadTemplate).toHaveBeenCalledWith('康達盛通')
   })
 
   it('validates file type', async () => {
     listConfigs.mockResolvedValue(mockConfigs)
-    renderPage({ permissions: ['sales_forecast.upload'], channels: ['家樂福'] })
+    renderPage({ permissions: ['sales_forecast.upload'], channels: ['康達盛通'] })
 
     await waitFor(() => {
       expect(screen.getByLabelText('上傳檔案區域')).toBeInTheDocument()
@@ -358,7 +367,7 @@ describe('ForecastUploadPage', () => {
 
   it('validates file size', async () => {
     listConfigs.mockResolvedValue(mockConfigs)
-    renderPage({ permissions: ['sales_forecast.upload'], channels: ['家樂福'] })
+    renderPage({ permissions: ['sales_forecast.upload'], channels: ['康達盛通'] })
 
     await waitFor(() => {
       expect(screen.getByLabelText('上傳檔案區域')).toBeInTheDocument()
@@ -382,7 +391,7 @@ describe('ForecastUploadPage', () => {
 
   it('accepts valid file', async () => {
     listConfigs.mockResolvedValue(mockConfigs)
-    renderPage({ permissions: ['sales_forecast.upload'], channels: ['家樂福'] })
+    renderPage({ permissions: ['sales_forecast.upload'], channels: ['康達盛通'] })
 
     await waitFor(() => {
       expect(screen.getByLabelText('上傳檔案區域')).toBeInTheDocument()
@@ -408,7 +417,7 @@ describe('ForecastUploadPage', () => {
     const user = userEvent.setup()
     uploadForecast.mockResolvedValue({ rows_processed: 100 })
     listConfigs.mockResolvedValue(mockConfigs)
-    renderPage({ permissions: ['sales_forecast.upload'], channels: ['家樂福'] })
+    renderPage({ permissions: ['sales_forecast.upload'], channels: ['康達盛通'] })
 
     await waitFor(() => {
       expect(screen.getByLabelText('月份', { exact: false })).toBeInTheDocument()
@@ -422,7 +431,7 @@ describe('ForecastUploadPage', () => {
     })
 
     await user.selectOptions(monthSelect, '202601')
-    await user.selectOptions(channelSelect, '家樂福')
+    await user.selectOptions(channelSelect, '康達盛通')
     await user.upload(fileInput, validFile)
 
     await waitFor(() => {
@@ -433,7 +442,7 @@ describe('ForecastUploadPage', () => {
     await user.click(uploadBtn)
 
     await waitFor(() => {
-      expect(uploadForecast).toHaveBeenCalledWith(validFile, '202601', '家樂福')
+      expect(uploadForecast).toHaveBeenCalledWith(validFile, '202601', '康達盛通')
     })
   })
 
@@ -441,7 +450,7 @@ describe('ForecastUploadPage', () => {
     const user = userEvent.setup()
     uploadForecast.mockResolvedValue({ rows_processed: 100 })
     listConfigs.mockResolvedValue(mockConfigs)
-    renderPage({ permissions: ['sales_forecast.upload'], channels: ['家樂福'] })
+    renderPage({ permissions: ['sales_forecast.upload'], channels: ['康達盛通'] })
 
     await waitFor(() => {
       expect(screen.getByLabelText('月份', { exact: false })).toBeInTheDocument()
@@ -455,7 +464,7 @@ describe('ForecastUploadPage', () => {
     })
 
     await user.selectOptions(monthSelect, '202601')
-    await user.selectOptions(channelSelect, '家樂福')
+    await user.selectOptions(channelSelect, '康達盛通')
     await user.upload(fileInput, validFile)
 
     const uploadBtn = screen.getByText('上傳')
@@ -466,7 +475,7 @@ describe('ForecastUploadPage', () => {
     })
 
     expect(monthSelect.value).toBe('202601')
-    expect(channelSelect.value).toBe('家樂福')
+    expect(channelSelect.value).toBe('康達盛通')
   })
 
   it('shows error message on upload failure', async () => {
@@ -475,7 +484,7 @@ describe('ForecastUploadPage', () => {
       response: { data: { details: ['錯誤訊息'] } },
     })
     listConfigs.mockResolvedValue(mockConfigs)
-    renderPage({ permissions: ['sales_forecast.upload'], channels: ['家樂福'] })
+    renderPage({ permissions: ['sales_forecast.upload'], channels: ['康達盛通'] })
 
     await waitFor(() => {
       expect(screen.getByLabelText('月份', { exact: false })).toBeInTheDocument()
@@ -489,7 +498,7 @@ describe('ForecastUploadPage', () => {
     })
 
     await user.selectOptions(monthSelect, '202601')
-    await user.selectOptions(channelSelect, '家樂福')
+    await user.selectOptions(channelSelect, '康達盛通')
     await user.upload(fileInput, validFile)
 
     const uploadBtn = screen.getByText('上傳')
@@ -505,12 +514,12 @@ describe('ForecastUploadPage', () => {
     listConfigs.mockResolvedValue(mockConfigs)
     getForecastVersions.mockResolvedValue([{ version: 'rv1' }, { version: 'rv0' }])
     getForecastList.mockResolvedValue([{ id: 1, productCode: 'X', quantity: 1 }])
-    renderPage({ permissions: ['sales_forecast.upload'], channels: ['家樂福'] })
+    renderPage({ permissions: ['sales_forecast.upload'], channels: ['康達盛通'] })
 
     await selectMonthChannelAndQuery(user)
 
     await waitFor(() => {
-      expect(getForecastList).toHaveBeenCalledWith('202601', '家樂福', 'rv1')
+      expect(getForecastList).toHaveBeenCalledWith('202601', '康達盛通', 'rv1')
     })
   })
 
@@ -519,12 +528,12 @@ describe('ForecastUploadPage', () => {
     listConfigs.mockResolvedValue(mockConfigs)
     getForecastVersions.mockResolvedValue([])
     getForecastList.mockResolvedValue([])
-    renderPage({ permissions: ['sales_forecast.upload'], channels: ['家樂福'] })
+    renderPage({ permissions: ['sales_forecast.upload'], channels: ['康達盛通'] })
 
     await selectMonthChannelAndQuery(user)
 
     await waitFor(() => {
-      expect(getForecastList).toHaveBeenCalledWith('202601', '家樂福', undefined)
+      expect(getForecastList).toHaveBeenCalledWith('202601', '康達盛通', undefined)
     })
   })
 
@@ -533,7 +542,7 @@ describe('ForecastUploadPage', () => {
     listConfigs.mockResolvedValue(mockConfigs)
     getForecastVersions.mockResolvedValue(['v1'])
     getForecastList.mockRejectedValue(new Error('list down'))
-    renderPage({ permissions: ['sales_forecast.upload'], channels: ['家樂福'] })
+    renderPage({ permissions: ['sales_forecast.upload'], channels: ['康達盛通'] })
 
     await selectMonthChannelAndQuery(user)
 
@@ -565,7 +574,7 @@ describe('ForecastUploadPage', () => {
       }
       return Promise.reject(new Error('refetch'))
     })
-    renderPage({ permissions: ['sales_forecast.upload'], channels: ['家樂福'] })
+    renderPage({ permissions: ['sales_forecast.upload'], channels: ['康達盛通'] })
 
     await selectMonthChannelAndQuery(user)
 
@@ -583,11 +592,11 @@ describe('ForecastUploadPage', () => {
     const body = JSON.stringify({ details: ['原因一', '原因二'] })
     const blob = new Blob([body], { type: 'application/json' })
     downloadTemplate.mockRejectedValue({ message: 'bad', response: { data: blob } })
-    renderPage({ permissions: ['sales_forecast.upload'], channels: ['家樂福'] })
+    renderPage({ permissions: ['sales_forecast.upload'], channels: ['康達盛通'] })
 
     await waitFor(() => expect(screen.getByLabelText('月份', { exact: false })).toBeInTheDocument())
     await user.selectOptions(screen.getByLabelText('月份', { exact: false }), '202601')
-    await user.selectOptions(screen.getByLabelText('通路', { exact: false }), '家樂福')
+    await user.selectOptions(screen.getByLabelText('通路', { exact: false }), '康達盛通')
     await user.click(screen.getByRole('button', { name: '下載 Excel 範本' }))
 
     await waitFor(() => {
@@ -601,11 +610,11 @@ describe('ForecastUploadPage', () => {
     const body = JSON.stringify({ message: '範本維護中' })
     const blob = new Blob([body], { type: 'application/json' })
     downloadTemplate.mockRejectedValue({ message: 'x', response: { data: blob } })
-    renderPage({ permissions: ['sales_forecast.upload'], channels: ['家樂福'] })
+    renderPage({ permissions: ['sales_forecast.upload'], channels: ['康達盛通'] })
 
     await waitFor(() => expect(screen.getByLabelText('月份', { exact: false })).toBeInTheDocument())
     await user.selectOptions(screen.getByLabelText('月份', { exact: false }), '202601')
-    await user.selectOptions(screen.getByLabelText('通路', { exact: false }), '家樂福')
+    await user.selectOptions(screen.getByLabelText('通路', { exact: false }), '康達盛通')
     await user.click(screen.getByRole('button', { name: '下載 Excel 範本' }))
 
     await waitFor(() => {
@@ -619,11 +628,11 @@ describe('ForecastUploadPage', () => {
       response: { data: { error: '伺服器拒絕' } },
     })
     listConfigs.mockResolvedValue(mockConfigs)
-    renderPage({ permissions: ['sales_forecast.upload'], channels: ['家樂福'] })
+    renderPage({ permissions: ['sales_forecast.upload'], channels: ['康達盛通'] })
 
     await waitFor(() => expect(screen.getByLabelText('月份', { exact: false })).toBeInTheDocument())
     await user.selectOptions(screen.getByLabelText('月份', { exact: false }), '202601')
-    await user.selectOptions(screen.getByLabelText('通路', { exact: false }), '家樂福')
+    await user.selectOptions(screen.getByLabelText('通路', { exact: false }), '康達盛通')
     const fileInput = document.querySelector('input[type="file"]')
     const validFile = new File(['x'], 'f.xlsx', {
       type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
@@ -640,11 +649,11 @@ describe('ForecastUploadPage', () => {
     const user = userEvent.setup()
     uploadForecast.mockRejectedValue(new Error('timeout'))
     listConfigs.mockResolvedValue(mockConfigs)
-    renderPage({ permissions: ['sales_forecast.upload'], channels: ['家樂福'] })
+    renderPage({ permissions: ['sales_forecast.upload'], channels: ['康達盛通'] })
 
     await waitFor(() => expect(screen.getByLabelText('月份', { exact: false })).toBeInTheDocument())
     await user.selectOptions(screen.getByLabelText('月份', { exact: false }), '202601')
-    await user.selectOptions(screen.getByLabelText('通路', { exact: false }), '家樂福')
+    await user.selectOptions(screen.getByLabelText('通路', { exact: false }), '康達盛通')
     const fileInput = document.querySelector('input[type="file"]')
     const validFile = new File(['x'], 'f.xlsx', {
       type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
@@ -663,9 +672,9 @@ describe('ForecastUploadPage', () => {
     getForecastVersions.mockResolvedValue(['v1'])
     getForecastList.mockResolvedValue([])
     getEditStatus.mockResolvedValue({ status: 'CLOSED', autoCloseAt: '2025-12-10T00:00:00' })
-    renderPage({ permissions: ['sales_forecast.upload'], channels: ['家樂福'] })
+    renderPage({ permissions: ['sales_forecast.upload'], channels: ['康達盛通'] })
 
-    await selectMonthChannelAndQuery(user, { month: '202512', channel: '家樂福' })
+    await selectMonthChannelAndQuery(user, { month: '202512', channel: '康達盛通' })
 
     await waitFor(() => {
       expect(
@@ -679,7 +688,7 @@ describe('ForecastUploadPage', () => {
     listConfigs.mockResolvedValue(mockConfigs)
     let resolveStatus
     getEditStatus.mockReturnValueOnce(new Promise((resolve) => { resolveStatus = resolve }))
-    renderPage({ permissions: ['sales_forecast.upload'], channels: ['家樂福', '7-11'] })
+    renderPage({ permissions: ['sales_forecast.upload'], channels: ['康達盛通', '7-11'] })
 
     await selectMonthChannelAndQuery(user)
     await waitFor(() => expect(getEditStatus).toHaveBeenCalledTimes(1))
@@ -705,7 +714,7 @@ describe('ForecastUploadPage', () => {
       quantity: 1,
     }))
     getForecastList.mockResolvedValue(rows)
-    renderPage({ permissions: ['sales_forecast.upload'], channels: ['家樂福'] })
+    renderPage({ permissions: ['sales_forecast.upload'], channels: ['康達盛通'] })
 
     await selectMonthChannelAndQuery(user)
 
@@ -730,7 +739,7 @@ describe('ForecastUploadPage', () => {
       quantity: 1,
     }))
     getForecastList.mockResolvedValue(rows)
-    renderPage({ permissions: ['sales_forecast.upload'], channels: ['家樂福'] })
+    renderPage({ permissions: ['sales_forecast.upload'], channels: ['康達盛通'] })
 
     await selectMonthChannelAndQuery(user)
 
@@ -765,7 +774,7 @@ describe('ForecastUploadPage', () => {
     global.URL.revokeObjectURL = revokeObjectURL
 
     try {
-      renderPage({ permissions: ['sales_forecast.upload'], channels: ['家樂福'] })
+      renderPage({ permissions: ['sales_forecast.upload'], channels: ['康達盛通'] })
       await selectMonthChannelAndQuery(user)
 
       await waitFor(() => expect(screen.getByText('PC1')).toBeInTheDocument())
@@ -785,11 +794,11 @@ describe('ForecastUploadPage', () => {
   it('clears selected file with remove button', async () => {
     const user = userEvent.setup()
     listConfigs.mockResolvedValue(mockConfigs)
-    renderPage({ permissions: ['sales_forecast.upload'], channels: ['家樂福'] })
+    renderPage({ permissions: ['sales_forecast.upload'], channels: ['康達盛通'] })
 
     await waitFor(() => expect(screen.getByLabelText('上傳檔案區域')).toBeInTheDocument())
     await user.selectOptions(screen.getByLabelText('月份', { exact: false }), '202601')
-    await user.selectOptions(screen.getByLabelText('通路', { exact: false }), '家樂福')
+    await user.selectOptions(screen.getByLabelText('通路', { exact: false }), '康達盛通')
 
     const fileInput = document.querySelector('input[type="file"]')
     const validFile = new File(['x'], 'keep.xlsx', {
@@ -822,7 +831,7 @@ describe('ForecastUploadPage', () => {
     ])
     renderPage({
       permissions: ['sales_forecast.upload', 'sales_forecast.edit'],
-      channels: ['家樂福'],
+      channels: ['康達盛通'],
     })
 
     await selectMonthChannelAndQuery(user)
@@ -850,7 +859,7 @@ describe('ForecastUploadPage', () => {
     ])
     renderPage({
       permissions: ['sales_forecast.upload', 'sales_forecast.edit'],
-      channels: ['家樂福'],
+      channels: ['康達盛通'],
     })
 
     await selectMonthChannelAndQuery(user)
@@ -880,7 +889,7 @@ describe('ForecastUploadPage', () => {
     ])
     renderPage({
       permissions: ['sales_forecast.upload', 'sales_forecast.edit'],
-      channels: ['家樂福'],
+      channels: ['康達盛通'],
     })
 
     await selectMonthChannelAndQuery(user)
@@ -903,7 +912,7 @@ describe('ForecastUploadPage', () => {
     ])
     renderPage({
       permissions: ['sales_forecast.upload', 'sales_forecast.edit'],
-      channels: ['家樂福'],
+      channels: ['康達盛通'],
     })
 
     await selectMonthChannelAndQuery(user)
@@ -927,7 +936,7 @@ describe('ForecastUploadPage', () => {
     ])
     renderPage({
       permissions: ['sales_forecast.upload', 'sales_forecast.edit'],
-      channels: ['家樂福'],
+      channels: ['康達盛通'],
     })
 
     await selectMonthChannelAndQuery(user)
@@ -954,7 +963,7 @@ describe('ForecastUploadPage', () => {
     ])
     renderPage({
       permissions: ['sales_forecast.upload', 'sales_forecast.edit'],
-      channels: ['家樂福'],
+      channels: ['康達盛通'],
     })
 
     await selectMonthChannelAndQuery(user)
@@ -977,7 +986,7 @@ describe('ForecastUploadPage', () => {
     getForecastList.mockResolvedValue([
       { id: 100, productCode: 'Z0', quantity: 0, category: '', spec: '', productName: '', warehouseLocation: '' },
     ])
-    renderPage({ permissions: ['sales_forecast.upload'], channels: ['家樂福'] })
+    renderPage({ permissions: ['sales_forecast.upload'], channels: ['康達盛通'] })
 
     await selectMonthChannelAndQuery(user)
 
@@ -1000,11 +1009,11 @@ describe('ForecastUploadPage', () => {
     getForecastList.mockResolvedValue([
       { id: 1, category: 'c', spec: 's', productCode: 'P1', productName: 'N1', warehouseLocation: 'W', quantity: 120 },
     ])
-    renderPage({ permissions: ['sales_forecast.upload'], channels: ['家樂福'] })
+    renderPage({ permissions: ['sales_forecast.upload'], channels: ['康達盛通'] })
 
     await selectMonthChannelAndQuery(user)
 
-    await waitFor(() => expect(getEditStatus).toHaveBeenCalledWith('202601', '家樂福'))
+    await waitFor(() => expect(getEditStatus).toHaveBeenCalledWith('202601', '康達盛通'))
     expect(await screen.findByText('生管最新版數量')).toBeInTheDocument()
     expect(screen.getByText('150')).toHaveClass('planner-qty--changed')
     expect(screen.getByText(/上傳與編輯已關閉/)).toBeInTheDocument()

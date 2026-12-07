@@ -8,8 +8,9 @@ import {
 import { useAuth } from '../../contexts/AuthContext'
 import { useToast } from '../../components/Toast'
 import ConfirmDialog from '../../components/ConfirmDialog'
-import RemarkListModal from './RemarkListModal'
-import { remarksToText, downloadCsv } from './remarkUtils'
+import RemarkCell from '../../components/remark/RemarkCell'
+import { remarksToText, downloadCsv } from '../../components/remark/remarkUtils'
+import '../../components/remark/Remark.css'
 import './ForecastList.css'
 
 const PAGE_SIZE_OPTIONS = [10, 20, 50]
@@ -155,15 +156,12 @@ export default function ForecastListPage() {
 
   const [editMode, setEditMode] = useState(false)
   const [editChannelValues, setEditChannelValues] = useState({})
-  const [editRowRemarks, setEditRowRemarks] = useState({})
+  /** 編輯中的生管備註（以 rows 索引為鍵） */
+  const [editPlannerRemarks, setEditPlannerRemarks] = useState({})
   const [saving, setSaving] = useState(false)
   const [saveConfirmOpen, setSaveConfirmOpen] = useState(false)
   const [saveReason, setSaveReason] = useState('')
   const [remarkModal, setRemarkModal] = useState(null)
-  /** 開啟中的列備註彈窗（rows 中的索引），null 為關閉 */
-  const [rowRemarkModalIdx, setRowRemarkModalIdx] = useState(null)
-  // 資料重新載入（查詢、儲存）後索引可能指向別列，一律關閉彈窗
-  useEffect(() => { setRowRemarkModalIdx(null) }, [rows])
 
   const [sortKey, setSortKey] = useState(DEFAULT_SORT_KEY)
   const [sortAsc, setSortAsc] = useState(DEFAULT_SORT_ASC)
@@ -361,18 +359,18 @@ export default function ForecastListPage() {
       next[rowIdx] = cells.map((c) => String(c.current_sales_qty ?? c.currentSalesQty ?? c.current_qty ?? c.currentQty ?? ''))
     })
     setEditChannelValues(next)
-    const remarks = {}
+    const planner = {}
     rows.forEach((row, rowIdx) => {
-      remarks[rowIdx] = (row.remarks ?? []).map((r) => ({ ...r }))
+      planner[rowIdx] = row.planner_remark ?? row.plannerRemark ?? ''
     })
-    setEditRowRemarks(remarks)
+    setEditPlannerRemarks(planner)
     setEditMode(true)
   }
 
   const handleEditCancel = () => {
     setEditMode(false)
     setEditChannelValues({})
-    setEditRowRemarks({})
+    setEditPlannerRemarks({})
   }
 
   const setEditCell = (rowIdx, chIdx, value) => {
@@ -383,16 +381,7 @@ export default function ForecastListPage() {
     })
   }
 
-  const setEditRemarkText = (rowIdx, remarkIdx, text) => {
-    setEditRowRemarks((prev) => {
-      const arr = [...(prev[rowIdx] ?? [])]
-      arr[remarkIdx] = { ...arr[remarkIdx], text }
-      return { ...prev, [rowIdx]: arr }
-    })
-  }
-
-  const getRowRemarks = (row, rowIdxInRows) =>
-    (editMode ? editRowRemarks[rowIdxInRows] : null) ?? row.remarks ?? []
+  const plannerRemarkOf = (row) => row.planner_remark ?? row.plannerRemark ?? ''
 
   const getEditValue = (rowIdx, chIdx) => {
     const arr = editChannelValues[rowIdx]
@@ -413,7 +402,7 @@ export default function ForecastListPage() {
           spec: row.spec,
           product_name: row.product_name ?? row.productName,
           product_code: row.product_code ?? row.productCode,
-          remarks: getRowRemarks(row, rowIdxInRows).map((r) => ({ channel: r.channel, text: r.text ?? '' })),
+          planner_remark: editMode ? (editPlannerRemarks[rowIdxInRows] ?? '').trim() : plannerRemarkOf(row).trim(),
           channel_quantities: (Array.isArray(quantities) ? quantities : []).map((q) => (q != null && q !== '') ? Number(q) : 0),
         }
       })
@@ -425,7 +414,7 @@ export default function ForecastListPage() {
       toast.success('儲存成功')
       setEditMode(false)
       setEditChannelValues({})
-      setEditRowRemarks({})
+      setEditPlannerRemarks({})
       const [versList, summaryData] = await Promise.all([
         getFormVersions(selectedMonth),
         getFormSummary(selectedMonth, newVersionNo),
@@ -460,7 +449,7 @@ export default function ForecastListPage() {
       return
     }
     const chOrder = channelOrder.length ? channelOrder : (rows[0]?.channel_cells ?? rows[0]?.channelCells ?? []).map((_, i) => `通路${i + 1}`)
-    const headers = ['庫位', '中類名稱', '貨品規格', '品名', '品號', ...chOrder, '原小計', '更改後小計', '差異', '備註']
+    const headers = ['庫位', '中類名稱', '貨品規格', '品名', '品號', ...chOrder, '原小計', '更改後小計', '差異', '業務備註', '生管備註']
     const dataRows = sortedRows.map((row) => {
       const rowIdxInRows = rows.indexOf(row)
       const cells = row.channel_cells ?? row.channelCells ?? []
@@ -475,7 +464,8 @@ export default function ForecastListPage() {
       /** 第 1 版無前一版可比：差異仍為 0；更改後小計顯示本版列總（與畫面一致） */
       const exportAfterSum = afterTotal
       const exportDiff = isFormVersion1 && !editMode ? 0 : diff
-      const remark = remarksToText(getRowRemarks(row, rowIdxInRows))
+      const salesRemark = remarksToText(row.remarks ?? [])
+      const plannerRemark = editMode ? (editPlannerRemarks[rowIdxInRows] ?? '') : plannerRemarkOf(row)
       return [
         row.warehouse_location ?? row.warehouseLocation ?? '',
         row.category ?? '',
@@ -486,7 +476,8 @@ export default function ForecastListPage() {
         exportOriginal,
         exportAfterSum,
         exportDiff,
-        remark,
+        salesRemark,
+        plannerRemark,
       ]
     })
     downloadCsv(`總體銷售預估量_${selectedMonth}_v${selectedVersionNo}.csv`, [headers, ...dataRows])
@@ -675,7 +666,8 @@ export default function ForecastListPage() {
                                 <th className="align-right">原小計</th>
                                 <th className="align-right">更改後小計</th>
                                 <th className="align-right">差異</th>
-                                <th>備註</th>
+                                <th>業務備註（自動帶入）</th>
+                                <th>生管備註（修改原因）</th>
                               </tr>
                             </thead>
                             <tbody>
@@ -737,16 +729,23 @@ export default function ForecastListPage() {
                                     <td className={`align-right${highlightAfterDiff ? ' forecast-channel-value--changed' : ''}`}>{showAfterSum}</td>
                                     <td className={`align-right${highlightAfterDiff ? ' forecast-channel-value--changed' : ''}`}>{showDiff}</td>
                                     <td className="forecast-remark-cell">
-                                      {getRowRemarks(row, rowIdxInRows).length ? (
-                                        <button
-                                          type="button"
-                                          className="btn btn--small btn--link forecast-remark-btn"
-                                          onClick={() => setRowRemarkModalIdx(rowIdxInRows)}
-                                        >
-                                          備註
-                                        </button>
+                                      <RemarkCell
+                                        remarks={row.remarks ?? []}
+                                        title={`${row.product_code ?? row.productCode ?? ''} ${row.product_name ?? row.productName ?? ''}｜業務備註`}
+                                      />
+                                    </td>
+                                    <td className="forecast-remark-cell">
+                                      {editMode ? (
+                                        <input
+                                          type="text"
+                                          className="form-input"
+                                          maxLength={200}
+                                          aria-label={`${row.product_code ?? row.productCode ?? ''} 生管備註`}
+                                          value={editPlannerRemarks[rowIdxInRows] ?? ''}
+                                          onChange={(e) => setEditPlannerRemarks((prev) => ({ ...prev, [rowIdxInRows]: e.target.value }))}
+                                        />
                                       ) : (
-                                        '-'
+                                        plannerRemarkOf(row) || '-'
                                       )}
                                     </td>
                                   </tr>
@@ -817,15 +816,6 @@ export default function ForecastListPage() {
                 <p className="forecast-remark-modal-list" style={{ margin: 16 }}>{remarkModal.text}</p>
               </div>
             </div>
-          )}
-
-          {rowRemarkModalIdx != null && rows[rowRemarkModalIdx] && (
-            <RemarkListModal
-              title={`備註：${rows[rowRemarkModalIdx].product_name ?? rows[rowRemarkModalIdx].productName ?? ''}`}
-              remarks={getRowRemarks(rows[rowRemarkModalIdx], rowRemarkModalIdx)}
-              onChangeText={editMode ? (ri, text) => setEditRemarkText(rowRemarkModalIdx, ri, text) : undefined}
-              onClose={() => setRowRemarkModalIdx(null)}
-            />
           )}
         </>
       )}

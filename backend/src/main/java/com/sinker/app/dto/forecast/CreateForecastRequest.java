@@ -3,6 +3,7 @@ package com.sinker.app.dto.forecast;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
 import java.math.BigDecimal;
 
 public class CreateForecastRequest {
@@ -27,6 +28,12 @@ public class CreateForecastRequest {
     @NotNull(message = "quantity is required")
     @DecimalMin(value = "0", message = "quantity must be >= 0")
     private BigDecimal quantity;
+
+    @Size(max = 200, message = "remark must be at most 200 characters")
+    private String remark;
+
+    public String getRemark() { return remark; }
+    public void setRemark(String remark) { this.remark = remark; }
 
     public String getMonth() { return month; }
     public void setMonth(String month) { this.month = month; }

@@ -12,7 +12,9 @@ import com.sinker.app.entity.GiftSalesForecast;
 import com.sinker.app.entity.SalesForecast;
 import com.sinker.app.entity.SalesForecastConfig;
 import com.sinker.app.entity.SalesForecastFormVersion;
+import com.sinker.app.entity.SalesForecastPlannerRemark;
 import com.sinker.app.entity.SalesForecastVersionReason;
+import com.sinker.app.repository.SalesForecastPlannerRemarkRepository;
 import com.sinker.app.repository.GiftSalesForecastRepository;
 import com.sinker.app.repository.SalesForecastConfigRepository;
 import com.sinker.app.repository.SalesForecastFormVersionRepository;
@@ -57,6 +59,11 @@ class FormSummaryServiceTest {
     private GiftSalesForecastRepository giftForecastRepository;
     @Mock
     private FormLogService formLogService;
+
+    @Mock
+    private BusinessRemarkService businessRemarkService;
+    @Mock
+    private SalesForecastPlannerRemarkRepository plannerRemarkRepository;
 
     @Spy
     private ChannelProperties channelProperties = TestChannels.PROPS;
@@ -108,7 +115,7 @@ class FormSummaryServiceTest {
         Map<String, SalesForecast> byChannel = rowCaptor.getAllValues().stream()
                 .collect(java.util.stream.Collectors.toMap(SalesForecast::getChannel, r -> r));
         assertEquals(0, new BigDecimal("99").compareTo(byChannel.get("康達盛通").getQuantity()));
-        assertEquals("補登加量", byChannel.get("康達盛通").getRemark());
+        assertNull(byChannel.get("康達盛通").getRemark());
         assertEquals(0, new BigDecimal("5").compareTo(byChannel.get("愛買").getQuantity()));
         assertEquals(0, BigDecimal.ZERO.compareTo(byChannel.get("7-11").getQuantity()));
         assertEquals("form_v3", byChannel.get("康達盛通").getVersion());
@@ -260,7 +267,7 @@ class FormSummaryServiceTest {
         row.setSpec("S");
         row.setProductName("N");
         row.setProductCode("P001");
-        row.setRemarks(List.of(new ChannelRemarkDTO("7-11", MONTH, "row remark")));
+        row.setPlannerRemark("row remark");
         row.setChannelQuantities(new ArrayList<>(List.of(new BigDecimal("22"))));
         req.setRows(List.of(row));
 
@@ -330,108 +337,170 @@ class FormSummaryServiceTest {
         verify(forecastRepository, times(TestChannels.NAMES.size())).save(any(SalesForecast.class));
     }
 
-    // F126：同品項多通路備註皆保留，前一通路無備註時後一通路的備註也不能遺失
+    // F128：生管版本列不承載業務備註（業務備註改由 BusinessRemarkService 即時提供）
     @Test
-    void createFormVersion1Snapshot_keepsRemarkPerChannel() {
+    void createFormVersion1Snapshot_doesNotCopyBusinessRemark() {
         SalesForecastConfig config = closedConfig();
         when(formVersionRepository.countByMonth(MONTH)).thenReturn(0L);
         when(forecastRepository.findDistinctVersionsByMonthAndChannel(anyString(), anyString())).thenReturn(List.of());
         when(giftForecastRepository.findLatestByMonthAndChannel(anyString(), anyString())).thenReturn(List.of());
-        // P001：PX 與 7-11 各有備註；P002：PX 無備註、7-11 有備註
         when(forecastRepository.findDistinctVersionsByMonthAndChannel(MONTH, CH)).thenReturn(List.of("vPX"));
         when(forecastRepository.findByMonthAndChannelAndVersionOrderByCategoryAscSpecAscProductCodeAsc(MONTH, CH, "vPX"))
-                .thenReturn(List.of(
-                        sales(MONTH, CH, "vPX", null, "P001", BigDecimal.ONE, "PX 備註"),
-                        sales(MONTH, CH, "vPX", null, "P002", BigDecimal.ONE, "")));
-        when(forecastRepository.findDistinctVersionsByMonthAndChannel(MONTH, "7-11")).thenReturn(List.of("v711"));
-        when(forecastRepository.findByMonthAndChannelAndVersionOrderByCategoryAscSpecAscProductCodeAsc(MONTH, "7-11", "v711"))
-                .thenReturn(List.of(
-                        sales(MONTH, "7-11", "v711", null, "P001", BigDecimal.ONE, "711 備註"),
-                        sales(MONTH, "7-11", "v711", null, "P002", BigDecimal.ONE, "9/30前需生產完成")));
+                .thenReturn(List.of(sales(MONTH, CH, "vPX", null, "P001", BigDecimal.ONE, "PX 備註")));
         GiftSalesForecast g = gift("7-11", "P001", BigDecimal.ONE);
         g.setRemark("禮品備註");
         when(giftForecastRepository.findLatestByMonthAndChannel(MONTH, "7-11")).thenReturn(List.of(g));
 
         service.createFormVersion1Snapshot(MONTH, config);
 
+        verify(forecastRepository, atLeastOnce())
+                .save(argThat(sf -> sf.getVersion().startsWith("form_v") && sf.getRemark() == null));
         ArgumentCaptor<SalesForecast> captor = ArgumentCaptor.forClass(SalesForecast.class);
-        verify(forecastRepository, times(2 * TestChannels.NAMES.size())).save(captor.capture());
-        assertEquals("PX 備註", remarkOf(captor.getAllValues(), CH, "P001"));
-        assertEquals("711 備註；禮品備註", remarkOf(captor.getAllValues(), "7-11", "P001"));
-        assertEquals("", remarkOf(captor.getAllValues(), CH, "P002"));
-        assertEquals("9/30前需生產完成", remarkOf(captor.getAllValues(), "7-11", "P002"));
+        verify(forecastRepository, atLeastOnce()).save(captor.capture());
+        assertTrue(captor.getAllValues().stream().noneMatch(s -> s.getRemark() != null));
     }
 
     @Test
-    void getFormSummaryByVersion_returnsRemarksPerChannelInChannelOrder() {
+    void getFormSummaryByVersion_remarksFromBusinessService() {
         when(configRepository.findByMonth(MONTH)).thenReturn(Optional.of(closedConfig()));
         doNothing().when(service).ensureFormVersion1Exists(eq(MONTH), any(SalesForecastConfig.class));
         when(formVersionRepository.findByMonthOrderByVersionNoDesc(MONTH)).thenReturn(List.of(formVer(2, null)));
-        // repository 依通路名稱排序回傳，7-11 會排在 全聯 前面；輸出需依通路設定順序
         when(forecastRepository.findByMonthAndFormVersionNoOrderByChannelCategorySpecProductCode(MONTH, 2))
-                .thenReturn(List.of(
-                        sales(MONTH, "7-11", "form_v2", 2, "P001", BigDecimal.ONE, "711 備註"),
-                        sales(MONTH, CH, "form_v2", 2, "P001", BigDecimal.ONE, "PX 備註"),
-                        sales(MONTH, "全家", "form_v2", 2, "P001", BigDecimal.ONE, "")));
+                .thenReturn(List.of(sales(MONTH, CH, "form_v2", 2, "P001", BigDecimal.ONE, "生管版本列舊備註")));
         when(forecastRepository.findByMonthAndFormVersionNoOrderByChannelCategorySpecProductCode(MONTH, 1))
                 .thenReturn(List.of());
+        when(businessRemarkService.collect(MONTH)).thenReturn(Map.of("P001",
+                List.of(new ChannelRemarkDTO(CH, MONTH, "業務原文", "王小明", null))));
 
         FormSummaryResponse resp = service.getFormSummaryByVersion(MONTH, 2);
 
         List<ChannelRemarkDTO> remarks = resp.getRows().get(0).getRemarks();
-        assertEquals(2, remarks.size());
-        assertEquals(CH, remarks.get(0).getChannel());
-        assertEquals("PX 備註", remarks.get(0).getText());
-        assertEquals(MONTH, remarks.get(0).getMonth());
-        assertEquals("7-11", remarks.get(1).getChannel());
-        assertEquals("711 備註", remarks.get(1).getText());
+        assertEquals(1, remarks.size());
+        assertEquals("業務原文", remarks.get(0).getText());
+        assertEquals("王小明", remarks.get(0).getAuthor());
     }
 
     @Test
-    void getFormSummaryLegacy_includesGiftRemarkWithChannel() {
+    void getFormSummaryByVersion_returnsPlannerRemarkOfThatVersion() {
+        when(configRepository.findByMonth(MONTH)).thenReturn(Optional.of(closedConfig()));
+        doNothing().when(service).ensureFormVersion1Exists(eq(MONTH), any(SalesForecastConfig.class));
+        when(formVersionRepository.findByMonthOrderByVersionNoDesc(MONTH)).thenReturn(List.of(formVer(2, null)));
+        when(forecastRepository.findByMonthAndFormVersionNoOrderByChannelCategorySpecProductCode(MONTH, 2))
+                .thenReturn(List.of(
+                        sales(MONTH, CH, "form_v2", 2, "P001", BigDecimal.ONE),
+                        sales(MONTH, CH, "form_v2", 2, "P002", BigDecimal.ONE)));
+        when(forecastRepository.findByMonthAndFormVersionNoOrderByChannelCategorySpecProductCode(MONTH, 1))
+                .thenReturn(List.of());
+        when(plannerRemarkRepository.findByMonthAndVersionNo(MONTH, 2))
+                .thenReturn(List.of(plannerRemark(2, "P001", "加量 50 箱")));
+
+        FormSummaryResponse resp = service.getFormSummaryByVersion(MONTH, 2);
+
+        assertEquals(2, resp.getRows().size());
+        assertEquals("P001", resp.getRows().get(0).getProductCode());
+        assertEquals("加量 50 箱", resp.getRows().get(0).getPlannerRemark());
+        assertNull(resp.getRows().get(1).getPlannerRemark());
+    }
+
+    @Test
+    void getFormSummaryLegacy_remarksFromBusinessService() {
         when(forecastRepository.findDistinctVersionsByMonthAndChannel(anyString(), anyString())).thenReturn(List.of());
         when(giftForecastRepository.findLatestByMonthAndChannel(anyString(), anyString())).thenReturn(List.of());
         GiftSalesForecast g = gift("全家", "P009", BigDecimal.ONE);
-        g.setRemark("禮盒改版");
         when(giftForecastRepository.findLatestByMonthAndChannel(MONTH, "全家")).thenReturn(List.of(g));
+        when(businessRemarkService.collect(MONTH)).thenReturn(Map.of("P009",
+                List.of(new ChannelRemarkDTO("全家", MONTH, "禮盒改版", "王小明", null))));
 
         FormSummaryResponse resp = service.getFormSummaryLegacy(MONTH);
 
         List<ChannelRemarkDTO> remarks = resp.getRows().get(0).getRemarks();
         assertEquals(1, remarks.size());
-        assertEquals("全家", remarks.get(0).getChannel());
         assertEquals("禮盒改版", remarks.get(0).getText());
     }
 
     @Test
-    void saveFormSummaryVersion_writesEachChannelRemarkToItsOwnRow() {
+    void saveFormSummaryVersion_savesNonBlankPlannerRemarksForNewVersion() {
         when(configRepository.findByMonth(MONTH)).thenReturn(Optional.of(closedConfig()));
         doNothing().when(service).ensureFormVersion1Exists(eq(MONTH), any(SalesForecastConfig.class));
-        when(formVersionRepository.findByMonthOrderByVersionNoDesc(MONTH)).thenReturn(List.of(formVer(1, null)));
+        when(formVersionRepository.findByMonthOrderByVersionNoDesc(MONTH)).thenReturn(List.of(formVer(2, null)));
 
-        SaveFormSummaryVersionRequest.FormSummaryRowEditDTO row = new SaveFormSummaryVersionRequest.FormSummaryRowEditDTO();
-        row.setProductCode("P001");
-        row.setRemarks(List.of(
-                new ChannelRemarkDTO(CH, MONTH, "PX 原備註"),
-                new ChannelRemarkDTO("7-11", null, "  711 修改後  "),
-                new ChannelRemarkDTO("全家", MONTH, "   ")));
+        SaveFormSummaryVersionRequest.FormSummaryRowEditDTO r1 = new SaveFormSummaryVersionRequest.FormSummaryRowEditDTO();
+        r1.setProductCode("P001");
+        r1.setPlannerRemark(" 加量 ");
+        SaveFormSummaryVersionRequest.FormSummaryRowEditDTO r2 = new SaveFormSummaryVersionRequest.FormSummaryRowEditDTO();
+        r2.setProductCode("P002");
+        r2.setPlannerRemark("   ");
         SaveFormSummaryVersionRequest req = new SaveFormSummaryVersionRequest();
-        req.setRows(List.of(row));
+        req.setRows(List.of(r1, r2));
 
         service.saveFormSummaryVersion(MONTH, req, 1L);
 
+        ArgumentCaptor<SalesForecastPlannerRemark> pc = ArgumentCaptor.forClass(SalesForecastPlannerRemark.class);
+        verify(plannerRemarkRepository, times(1)).save(pc.capture());
+        assertEquals(MONTH, pc.getValue().getMonth());
+        assertEquals(3, pc.getValue().getVersionNo());
+        assertEquals("P001", pc.getValue().getProductCode());
+        assertEquals("加量", pc.getValue().getRemark());
+        assertNotNull(pc.getValue().getCreatedAt());
+
         ArgumentCaptor<SalesForecast> captor = ArgumentCaptor.forClass(SalesForecast.class);
-        verify(forecastRepository, times(TestChannels.NAMES.size())).save(captor.capture());
-        assertEquals("PX 原備註", remarkOf(captor.getAllValues(), CH, "P001"));
-        assertEquals("711 修改後", remarkOf(captor.getAllValues(), "7-11", "P001"));
-        assertEquals("", remarkOf(captor.getAllValues(), "全家", "P001"));
-        assertEquals("", remarkOf(captor.getAllValues(), "康達盛通", "P001"));
+        verify(forecastRepository, times(2 * TestChannels.NAMES.size())).save(captor.capture());
+        assertTrue(captor.getAllValues().stream().allMatch(s -> s.getRemark() == null));
     }
 
-    private static String remarkOf(List<SalesForecast> saved, String channel, String code) {
-        return saved.stream()
-                .filter(s -> channel.equals(s.getChannel()) && code.equals(s.getProductCode()))
-                .findFirst().orElseThrow().getRemark();
+    @Test
+    void saveFormSummaryVersion_skipsPlannerRemarkForBlankProductCode() {
+        when(configRepository.findByMonth(MONTH)).thenReturn(Optional.of(closedConfig()));
+        doNothing().when(service).ensureFormVersion1Exists(eq(MONTH), any(SalesForecastConfig.class));
+        when(formVersionRepository.findByMonthOrderByVersionNoDesc(MONTH)).thenReturn(List.of(formVer(2, null)));
+
+        SaveFormSummaryVersionRequest.FormSummaryRowEditDTO r1 = new SaveFormSummaryVersionRequest.FormSummaryRowEditDTO();
+        r1.setProductCode(null);
+        r1.setPlannerRemark("甲");
+        SaveFormSummaryVersionRequest.FormSummaryRowEditDTO r2 = new SaveFormSummaryVersionRequest.FormSummaryRowEditDTO();
+        r2.setProductCode("  ");
+        r2.setPlannerRemark("乙");
+        SaveFormSummaryVersionRequest.FormSummaryRowEditDTO r3 = new SaveFormSummaryVersionRequest.FormSummaryRowEditDTO();
+        r3.setProductCode("P001");
+        r3.setPlannerRemark("加量");
+        SaveFormSummaryVersionRequest req = new SaveFormSummaryVersionRequest();
+        req.setRows(List.of(r1, r2, r3));
+
+        service.saveFormSummaryVersion(MONTH, req, 1L);
+
+        ArgumentCaptor<SalesForecastPlannerRemark> pc = ArgumentCaptor.forClass(SalesForecastPlannerRemark.class);
+        verify(plannerRemarkRepository, times(1)).save(pc.capture());
+        assertEquals("P001", pc.getValue().getProductCode());
+        assertEquals("加量", pc.getValue().getRemark());
+    }
+
+    @Test
+    void mergeReopenedChannels_copiesPreviousPlannerRemarks() {
+        when(configRepository.findByMonth(MONTH)).thenReturn(Optional.of(closedConfig()));
+        when(formVersionRepository.countByMonth(MONTH)).thenReturn(2L);
+        when(formVersionRepository.findByMonthOrderByVersionNoDesc(MONTH)).thenReturn(List.of(formVer(2, null)));
+        when(plannerRemarkRepository.findByMonthAndVersionNo(MONTH, 2))
+                .thenReturn(List.of(plannerRemark(2, "P001", "加量")));
+
+        int versionNo = service.mergeReopenedChannels(MONTH, Set.of("康達盛通"), "補登");
+
+        assertEquals(3, versionNo);
+        ArgumentCaptor<SalesForecastPlannerRemark> pc = ArgumentCaptor.forClass(SalesForecastPlannerRemark.class);
+        verify(plannerRemarkRepository, times(1)).save(pc.capture());
+        assertEquals(MONTH, pc.getValue().getMonth());
+        assertEquals(3, pc.getValue().getVersionNo());
+        assertEquals("P001", pc.getValue().getProductCode());
+        assertEquals("加量", pc.getValue().getRemark());
+    }
+
+    private static SalesForecastPlannerRemark plannerRemark(int versionNo, String code, String text) {
+        SalesForecastPlannerRemark p = new SalesForecastPlannerRemark();
+        p.setMonth(MONTH);
+        p.setVersionNo(versionNo);
+        p.setProductCode(code);
+        p.setRemark(text);
+        p.setCreatedAt(LocalDateTime.now());
+        return p;
     }
 
     private SalesForecast sales(String month, String channel, String version, Integer formVersionNo, String code, BigDecimal qty, String remark) {

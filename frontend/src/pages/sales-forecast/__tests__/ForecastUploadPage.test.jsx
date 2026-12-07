@@ -845,8 +845,39 @@ describe('ForecastUploadPage', () => {
     await user.click(screen.getByRole('button', { name: '儲存' }))
 
     await waitFor(() => {
-      expect(updateForecastItem).toHaveBeenCalledWith(44, { quantity: 88 })
+      expect(updateForecastItem).toHaveBeenCalledWith(44, { quantity: 88, remark: '' })
       expect(screen.getByText('已儲存')).toBeInTheDocument()
+    })
+  })
+
+  it('編輯列的備註格為輸入框並帶入原備註，儲存時一併送出', async () => {
+    const user = userEvent.setup()
+    listConfigs.mockResolvedValue(mockConfigs)
+    getForecastVersions.mockResolvedValue(['v1'])
+    getForecastList.mockResolvedValue([
+      { id: 66, productCode: 'R1', quantity: 3, remark: '舊備註', category: '', spec: '', productName: '', warehouseLocation: '' },
+    ])
+    renderPage({
+      permissions: ['sales_forecast.upload', 'sales_forecast.edit'],
+      channels: ['康達盛通'],
+    })
+
+    await selectMonthChannelAndQuery(user)
+
+    await waitFor(() => expect(screen.getByText('R1')).toBeInTheDocument())
+    await user.click(screen.getByRole('button', { name: '編輯' }))
+
+    const remarkInput = screen.getByRole('textbox', { name: '備註' })
+    expect(remarkInput).toHaveValue('舊備註')
+    await user.clear(remarkInput)
+    await user.type(remarkInput, '新備註')
+    const qty = screen.getByRole('spinbutton')
+    await user.clear(qty)
+    await user.type(qty, '9')
+    await user.click(screen.getByRole('button', { name: '儲存' }))
+
+    await waitFor(() => {
+      expect(updateForecastItem).toHaveBeenCalledWith(66, { quantity: 9, remark: '新備註' })
     })
   })
 
@@ -950,7 +981,7 @@ describe('ForecastUploadPage', () => {
     await user.keyboard('{Enter}')
 
     await waitFor(() => {
-      expect(updateForecastItem).toHaveBeenCalledWith(88, { quantity: 11 })
+      expect(updateForecastItem).toHaveBeenCalledWith(88, { quantity: 11, remark: '' })
     })
   })
 

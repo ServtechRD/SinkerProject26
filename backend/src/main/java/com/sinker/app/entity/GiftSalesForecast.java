@@ -6,7 +6,7 @@ import java.time.LocalDateTime;
 
 @Entity
 @Table(name = "gift_sales_forecast")
-public class GiftSalesForecast {
+public class GiftSalesForecast implements RemarkTarget {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -38,6 +38,14 @@ public class GiftSalesForecast {
 
     @Column(length = 65535)
     private String remark;
+
+    /** 備註填寫人（users.id）；備註空白時為 null */
+    @Column(name = "remark_by")
+    private Long remarkBy;
+
+    /** 備註填寫時間（台灣時間）；備註空白時為 null */
+    @Column(name = "remark_at")
+    private LocalDateTime remarkAt;
 
     @Column(nullable = false, length = 100)
     private String version;
@@ -80,6 +88,10 @@ public class GiftSalesForecast {
 
     public String getRemark() { return remark; }
     public void setRemark(String remark) { this.remark = remark; }
+    public Long getRemarkBy() { return remarkBy; }
+    public void setRemarkBy(Long remarkBy) { this.remarkBy = remarkBy; }
+    public LocalDateTime getRemarkAt() { return remarkAt; }
+    public void setRemarkAt(LocalDateTime remarkAt) { this.remarkAt = remarkAt; }
 
     public String getVersion() { return version; }
     public void setVersion(String version) { this.version = version; }

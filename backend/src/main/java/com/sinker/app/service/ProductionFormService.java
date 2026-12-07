@@ -1,6 +1,7 @@
 package com.sinker.app.service;
 
 import com.sinker.app.config.ChannelProperties;
+import com.sinker.app.dto.forecast.ChannelRemarkDTO;
 import com.sinker.app.dto.forecast.FormSummaryResponse;
 import com.sinker.app.dto.forecast.FormSummaryRowDTO;
 import com.sinker.app.dto.productionplan.ProductionFormChannelDTO;
@@ -38,13 +39,16 @@ public class ProductionFormService {
     private final FormSummaryService formSummaryService;
     private final SalesForecastFormVersionRepository formVersionRepository;
     private final List<String> channelOrder;
+    private final BusinessRemarkService businessRemarkService;
 
     public ProductionFormService(SalesForecastRepository salesForecastRepository,
                                  InventorySalesForecastRepository inventoryForecastRepository,
                                  ProductionFormRepository productionFormRepository,
                                  FormSummaryService formSummaryService,
                                  SalesForecastFormVersionRepository formVersionRepository,
-                                 ChannelProperties channelProperties) {
+                                 ChannelProperties channelProperties,
+                                 BusinessRemarkService businessRemarkService) {
+        this.businessRemarkService = businessRemarkService;
         this.salesForecastRepository = salesForecastRepository;
         this.inventoryForecastRepository = inventoryForecastRepository;
         this.productionFormRepository = productionFormRepository;
@@ -188,7 +192,10 @@ public class ProductionFormService {
         Map<ProductKey, BigDecimal> originalForecastSum = new LinkedHashMap<>();
         Map<ProductKey, BigDecimal> differenceSum = new LinkedHashMap<>();
         Map<ProductKey, String> remarksFirst = new LinkedHashMap<>();
+        // 各月業務備註（月份與業務資料同為 YYYYMM），依月份順序保存
+        Map<String, Map<String, List<ChannelRemarkDTO>>> salesRemarksByMonth = new LinkedHashMap<>();
         for (String month : monthKeys) {
+            salesRemarksByMonth.put(month, businessRemarkService.collect(month));
             Integer lastFormVersion = formVersionRepository.findByMonthOrderByVersionNoDesc(month).stream()
                     .findFirst()
                     .map(v -> v.getVersionNo())
@@ -266,6 +273,10 @@ public class ProductionFormService {
             row.setOriginalForecast(originalForecastSum.getOrDefault(key, BigDecimal.ZERO));
             row.setDifference(differenceSum.getOrDefault(key, BigDecimal.ZERO));
             row.setRemarks(remarksFirst.get(key));
+            // 先月份、再通路（collect 內已依通路排序）
+            for (Map<String, List<ChannelRemarkDTO>> monthRemarks : salesRemarksByMonth.values()) {
+                row.getSalesRemarks().addAll(monthRemarks.getOrDefault(info.productCode, List.of()));
+            }
             rows.add(row);
         }
         rows.sort(Comparator.comparing(ProductionFormRowDTO::getCategory)

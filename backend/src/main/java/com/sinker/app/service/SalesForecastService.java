@@ -48,19 +48,22 @@ public class SalesForecastService {
     private final ErpProductService erpProductService;
     private final JdbcTemplate jdbcTemplate;
     private final ForecastEditGuard editGuard;
+    private final RemarkWriter remarkWriter;
 
     public SalesForecastService(SalesForecastRepository forecastRepository,
                                SalesForecastConfigRepository configRepository,
                                SalesForecastVersionReasonRepository versionReasonRepository,
                                ErpProductService erpProductService,
                                JdbcTemplate jdbcTemplate,
-                               ForecastEditGuard editGuard) {
+                               ForecastEditGuard editGuard,
+                                RemarkWriter remarkWriter) {
         this.forecastRepository = forecastRepository;
         this.configRepository = configRepository;
         this.versionReasonRepository = versionReasonRepository;
         this.erpProductService = erpProductService;
         this.jdbcTemplate = jdbcTemplate;
         this.editGuard = editGuard;
+        this.remarkWriter = remarkWriter;
     }
 
     @Transactional
@@ -109,6 +112,7 @@ public class SalesForecastService {
         forecast.setIsModified(true);
         forecast.setCreatedAt(now);
         forecast.setUpdatedAt(now);
+        remarkWriter.onCreate(forecast, request.getRemark(), userId);
 
         SalesForecast saved = forecastRepository.save(forecast);
         log.info("Created forecast: id={}, user={}, month={}, channel={}, productCode={}",
@@ -135,6 +139,7 @@ public class SalesForecastService {
 
         // Update fields only; keep existing version so row stays in same version list
         forecast.setQuantity(request.getQuantity());
+        remarkWriter.onUpdate(forecast, request.getRemark(), userId);
         forecast.setIsModified(true);
         forecast.setUpdatedAt(now);
 
@@ -308,7 +313,10 @@ public class SalesForecastService {
             copy.setProductName(src.getProductName());
             copy.setWarehouseLocation(src.getWarehouseLocation());
             copy.setQuantity(src.getQuantity());
+            // 複製版本屬同一份資料，保留備註填寫人與時間
             copy.setRemark(src.getRemark());
+            copy.setRemarkBy(src.getRemarkBy());
+            copy.setRemarkAt(src.getRemarkAt());
             copy.setVersion(newVersion);
             copy.setIsModified(false);
             copy.setCreatedAt(now);

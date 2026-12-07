@@ -173,8 +173,64 @@ describe('ProductionPlanPage', () => {
     expect(screen.getByText('品號')).toBeInTheDocument()
     expect(screen.getAllByText('原始預估').length).toBeGreaterThan(0)
     expect(screen.getAllByText('差異').length).toBeGreaterThan(0)
-    expect(screen.getAllByText('備註').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('業務備註').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('生管備註').length).toBeGreaterThan(0)
+    // 原「備註」不再是獨立表頭
+    expect(screen.queryByText('備註')).not.toBeInTheDocument()
     expect(screen.getByText('合計')).toBeInTheDocument()
+  })
+
+  describe('業務備註', () => {
+    const authValue = {
+      user: { id: 1, username: 'user', roleCode: 'admin', permissions: ['production_plan.view'] },
+      isAuthenticated: true,
+    }
+    const salesRemarks = [
+      { channel: '全聯', month: defaultMonth, text: 'a', author: '王小明', at: '2026-12-08T10:00:00' },
+      { channel: '康達盛通', month: defaultMonth, text: 'b', author: '王小明', at: '2026-12-08T10:00:00' },
+      { channel: '全聯', month: defaultMonth, text: 'c', author: '王小明', at: '2026-12-08T10:00:00' },
+    ]
+
+    beforeEach(() => {
+      productionPlanApi.getProductionPlanByRange.mockResolvedValue({
+        ...mockRangeResponse,
+        rows: [{ ...mockRangeResponse.rows[0], sales_remarks: salesRemarks }],
+      })
+    })
+
+    it('sales_remarks 3 則時收合出現「＋1 則」', async () => {
+      renderWithAuth(<ProductionPlanPage />, { authValue })
+      await userEvent.click(screen.getByRole('button', { name: '查詢' }))
+
+      expect(await screen.findByText('＋1 則')).toBeInTheDocument()
+    })
+
+    it('CSV 匯出含「業務備註」表頭與內容', async () => {
+      let blob
+      const origCreate = URL.createObjectURL
+      const origRevoke = URL.revokeObjectURL
+      URL.createObjectURL = vi.fn((b) => { blob = b; return 'blob:x' })
+      URL.revokeObjectURL = vi.fn()
+      const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+      try {
+        renderWithAuth(<ProductionPlanPage />, { authValue })
+        await userEvent.click(screen.getByRole('button', { name: '查詢' }))
+        await userEvent.click(await screen.findByText('Excel 匯出'))
+
+        const text = await new Promise((resolve) => {
+          const fr = new FileReader()
+          fr.onload = () => resolve(fr.result)
+          fr.readAsText(blob)
+        })
+        expect(text).toContain('業務備註')
+        expect(text).toContain('生管備註')
+        expect(text).toContain('[全聯/')
+      } finally {
+        URL.createObjectURL = origCreate
+        URL.revokeObjectURL = origRevoke
+        clickSpy.mockRestore()
+      }
+    })
   })
 
   it('calculates total and difference correctly', async () => {

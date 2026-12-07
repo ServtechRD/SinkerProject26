@@ -344,38 +344,78 @@ describe('ForecastListPage', () => {
       await waitFor(() => expect(screen.getByText('中元禮盒')).toBeInTheDocument())
     }
 
-    it('shows remark button and opens modal listing each channel remark with [channel/month] label', async () => {
+    it('表頭分為「業務備註（自動帶入）」與「生管備註（修改原因）」兩欄', async () => {
       await openSummary()
-      expect(screen.queryByText('[全聯/12月]')).not.toBeInTheDocument()
-      await userEvent.click(screen.getByRole('button', { name: '備註' }))
-      expect(screen.getByRole('dialog', { name: '備註' })).toBeInTheDocument()
-      expect(screen.getByText('[全聯/12月]')).toBeInTheDocument()
-      expect(screen.getByText('[7-11/12月]')).toBeInTheDocument()
-      expect(screen.getByText(/12月替換新品/)).toBeInTheDocument()
-      expect(screen.getByText(/9\/30前需生產完成/)).toBeInTheDocument()
+      expect(screen.getByRole('columnheader', { name: '業務備註（自動帶入）' })).toBeInTheDocument()
+      expect(screen.getByRole('columnheader', { name: '生管備註（修改原因）' })).toBeInTheDocument()
     })
 
-    it('edits a single channel remark and sends per-channel remarks on save', async () => {
+    it('業務備註超過 2 則時收合為「＋1 則」，點開彈窗含填寫人', async () => {
+      const row3 = {
+        ...rowWithRemarks,
+        remarks: [
+          { channel: '全聯', month: '202612', text: '12月替換新品', author: '王小明', at: '2026-12-03T10:00:00' },
+          { channel: '7-11', month: '202612', text: '9/30前需生產完成', author: '李小華', at: '2026-12-04T10:00:00' },
+          { channel: '家樂福', month: '202612', text: '第三則備註', author: '陳大文', at: '2026-12-05T10:00:00' },
+        ],
+      }
+      listConfigs.mockResolvedValue(closedConfigs)
+      getFormVersions.mockResolvedValue([{ version_no: 1, created_at: '2026-12-15T10:00:00' }])
+      getFormSummary.mockResolvedValue({ rows: [row3], channel_order: ['全聯'], version_no: 1 })
+      renderPage({ permissions: ['sales_forecast.view', 'sales_forecast.update_after_closed'], roleCode: 'production_planner' })
+      await waitFor(() => expect(screen.getByLabelText('月份')).toBeInTheDocument())
+      await userEvent.selectOptions(screen.getByLabelText('月份'), '202612')
+      await userEvent.click(screen.getByRole('button', { name: '查詢' }))
+      await waitFor(() => expect(screen.getByText('中元禮盒')).toBeInTheDocument())
+
+      expect(screen.getByText(/12月替換新品/)).toBeInTheDocument()
+      expect(screen.getByText(/9\/30前需生產完成/)).toBeInTheDocument()
+      expect(screen.queryByText(/第三則備註/)).not.toBeInTheDocument()
+      await userEvent.click(screen.getByRole('button', { name: '＋1 則' }))
+      const dialog = screen.getByRole('dialog', { name: '備註' })
+      expect(dialog).toBeInTheDocument()
+      expect(dialog).toHaveTextContent('第三則備註')
+      expect(dialog).toHaveTextContent('陳大文')
+    })
+
+    it('唯讀模式顯示生管備註文字，無生管備註顯示 -', async () => {
+      listConfigs.mockResolvedValue(closedConfigs)
+      getFormVersions.mockResolvedValue([{ version_no: 1, created_at: '2026-12-15T10:00:00' }])
+      getFormSummary.mockResolvedValue({
+        rows: [
+          { ...rowWithRemarks, remarks: [], planner_remark: '康達盛通加量 50 箱' },
+          { ...rowWithRemarks, productCode: 'P002', productName: '月餅禮盒', remarks: [], planner_remark: null },
+        ],
+        channel_order: ['全聯'],
+        version_no: 1,
+      })
+      renderPage({ permissions: ['sales_forecast.view', 'sales_forecast.update_after_closed'], roleCode: 'production_planner' })
+      await waitFor(() => expect(screen.getByLabelText('月份')).toBeInTheDocument())
+      await userEvent.selectOptions(screen.getByLabelText('月份'), '202612')
+      await userEvent.click(screen.getByRole('button', { name: '查詢' }))
+      await waitFor(() => expect(screen.getByText('中元禮盒')).toBeInTheDocument())
+
+      expect(screen.getByText('康達盛通加量 50 箱')).toBeInTheDocument()
+      const row2 = screen.getByText('月餅禮盒').closest('tr')
+      const cells = row2.querySelectorAll('td')
+      expect(cells[cells.length - 1]).toHaveTextContent('-')
+    })
+
+    it('編輯模式：生管備註可編輯、業務備註唯讀，儲存送 planner_remark 且不送 remarks', async () => {
       saveFormSummaryVersion.mockResolvedValue({ version_no: 2 })
       await openSummary()
 
       await userEvent.click(screen.getByRole('button', { name: '編輯' }))
-      await userEvent.click(screen.getByRole('button', { name: '備註' }))
-      const input711 = screen.getByLabelText('[7-11/12月] 備註')
-      await userEvent.clear(input711)
-      await userEvent.type(input711, '改為10/15前')
-      await userEvent.click(screen.getByRole('button', { name: '關閉' }))
+      expect(screen.queryByLabelText(/業務備註/)).not.toBeInTheDocument()
+      const input = screen.getByLabelText('P001 生管備註')
+      await userEvent.type(input, '加量')
       await userEvent.click(screen.getByRole('button', { name: '儲存' }))
-      await userEvent.type(screen.getByLabelText(/生管備註（修改原因）/), '康達盛通加量')
       await userEvent.click(screen.getByRole('button', { name: '是' }))
 
       await waitFor(() => expect(saveFormSummaryVersion).toHaveBeenCalled())
       const payload = saveFormSummaryVersion.mock.calls[0][1]
-      expect(payload.change_reason).toBe('康達盛通加量')
-      expect(payload.rows[0].remarks).toEqual([
-        { channel: '全聯', text: '12月替換新品' },
-        { channel: '7-11', text: '改為10/15前' },
-      ])
+      expect(payload.rows[0].planner_remark).toBe('加量')
+      expect(payload.rows[0]).not.toHaveProperty('remarks')
     })
 
     it('修改原因空白也能儲存（v4 選填）', async () => {

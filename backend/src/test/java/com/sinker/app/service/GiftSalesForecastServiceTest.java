@@ -15,13 +15,18 @@ import com.sinker.app.repository.GiftSalesForecastVersionReasonRepository;
 import com.sinker.app.repository.SalesForecastConfigRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.access.AccessDeniedException;
 
 import java.math.BigDecimal;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneId;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
@@ -48,6 +53,9 @@ class GiftSalesForecastServiceTest {
     private JdbcTemplate jdbcTemplate;
     @Mock
     private ForecastEditGuard editGuard;
+
+    @Spy
+    private RemarkWriter remarkWriter = new RemarkWriter(Clock.fixed(Instant.parse("2026-12-10T00:00:00Z"), ZoneId.of("Asia/Taipei")));
 
     @InjectMocks
     private GiftSalesForecastService service;
@@ -175,6 +183,25 @@ class GiftSalesForecastServiceTest {
     }
 
     @Test
+    void copyVersion_keepsRemarkAuthorAndTime() {
+        when(jdbcTemplate.queryForObject(anyString(), eq(Integer.class), eq(1L), eq(CH))).thenReturn(1);
+        LocalDateTime at = LocalDateTime.of(2026, 1, 5, 9, 30);
+        GiftSalesForecast src = forecast(1, MONTH, CH, "P001", "9", "v-old");
+        src.setRemark("急單");
+        src.setRemarkBy(7L);
+        src.setRemarkAt(at);
+        when(forecastRepository.findLatestByMonthAndChannel(MONTH, CH)).thenReturn(List.of(src));
+
+        service.copyLatestToNewVersion(MONTH, CH, 1L, "user");
+
+        ArgumentCaptor<GiftSalesForecast> captor = ArgumentCaptor.forClass(GiftSalesForecast.class);
+        verify(forecastRepository).save(captor.capture());
+        assertEquals("急單", captor.getValue().getRemark());
+        assertEquals(7L, captor.getValue().getRemarkBy());
+        assertEquals(at, captor.getValue().getRemarkAt());
+    }
+
+    @Test
     void getVersionDiff_returnsOnlyChangedRows() {
         when(forecastRepository.findDistinctVersionsByMonthAndChannel(MONTH, CH))
                 .thenReturn(List.of("v2", "v1"));
@@ -285,5 +312,50 @@ class GiftSalesForecastServiceTest {
         g.setVersion(version);
         g.setIsModified(false);
         return g;
+    }
+
+    @Test
+    void createForecast_withRemark_storesRemarkAndAuthor() {
+        SalesForecastConfig cfg = new SalesForecastConfig();
+        cfg.setIsClosed(false);
+        when(configRepository.findByMonth(MONTH)).thenReturn(Optional.of(cfg));
+        when(jdbcTemplate.queryForObject(anyString(), eq(Integer.class), eq(7L), eq(CH))).thenReturn(1);
+        when(erpProductService.validateProduct("P001")).thenReturn(true);
+        when(forecastRepository.findDistinctVersionsByMonthAndChannel(MONTH, CH)).thenReturn(List.of("v-latest"));
+        when(forecastRepository.save(any(GiftSalesForecast.class))).thenAnswer(i -> i.getArgument(0));
+
+        CreateForecastRequest req = createReq();
+        req.setRemark(" 贈品需附包材 ");
+        service.createForecast(req, 7L, "user", Set.of());
+
+        ArgumentCaptor<GiftSalesForecast> captor = ArgumentCaptor.forClass(GiftSalesForecast.class);
+        verify(forecastRepository).save(captor.capture());
+        assertEquals("贈品需附包材", captor.getValue().getRemark());
+        assertEquals(7L, captor.getValue().getRemarkBy());
+        assertEquals(LocalDateTime.of(2026, 12, 10, 8, 0), captor.getValue().getRemarkAt());
+    }
+
+    @Test
+    void updateForecast_nullRemark_keepsExistingRemark() {
+        GiftSalesForecast f = forecast(1, MONTH, CH, "P001", "8", "v1");
+        f.setRemark("舊備註");
+        f.setRemarkBy(3L);
+        f.setRemarkAt(LocalDateTime.of(2026, 12, 1, 9, 0));
+        SalesForecastConfig cfg = new SalesForecastConfig();
+        cfg.setIsClosed(false);
+        when(forecastRepository.findById(1)).thenReturn(Optional.of(f));
+        when(configRepository.findByMonth(MONTH)).thenReturn(Optional.of(cfg));
+        when(jdbcTemplate.queryForObject(anyString(), eq(Integer.class), eq(7L), eq(CH))).thenReturn(1);
+        when(forecastRepository.save(any(GiftSalesForecast.class))).thenAnswer(i -> i.getArgument(0));
+
+        UpdateForecastRequest req = new UpdateForecastRequest();
+        req.setQuantity(new BigDecimal("20"));
+        service.updateForecast(1, req, 7L, "user", Set.of());
+
+        ArgumentCaptor<GiftSalesForecast> captor = ArgumentCaptor.forClass(GiftSalesForecast.class);
+        verify(forecastRepository).save(captor.capture());
+        assertEquals("舊備註", captor.getValue().getRemark());
+        assertEquals(3L, captor.getValue().getRemarkBy());
+        assertEquals(LocalDateTime.of(2026, 12, 1, 9, 0), captor.getValue().getRemarkAt());
     }
 }

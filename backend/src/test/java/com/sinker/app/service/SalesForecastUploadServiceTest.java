@@ -4,6 +4,7 @@ import com.sinker.app.config.TestChannels;
 
 import com.sinker.app.dto.forecast.UploadResponse;
 import com.sinker.app.dto.reference.ProductDTO;
+import com.sinker.app.entity.SalesForecast;
 import com.sinker.app.entity.SalesForecastConfig;
 import com.sinker.app.exception.ExcelParseException;
 import com.sinker.app.exception.ResourceNotFoundException;
@@ -23,6 +24,9 @@ import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.security.access.AccessDeniedException;
 
 import java.math.BigDecimal;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.Optional;
 
@@ -52,7 +56,7 @@ class SalesForecastUploadServiceTest {
     @BeforeEach
     void setUp() {
         service = new SalesForecastUploadService(forecastRepository, configRepository,
-                excelParserService, erpProductService, jdbcTemplate, editGuard, TestChannels.PROPS);
+                excelParserService, erpProductService, jdbcTemplate, editGuard, TestChannels.PROPS, new RemarkWriter(Clock.fixed(Instant.parse("2026-12-10T00:00:00Z"), ZoneId.of("Asia/Taipei"))));
         when(erpProductService.findProduct(anyString())).thenAnswer(inv -> {
             String code = inv.getArgument(0);
             ProductDTO dto = new ProductDTO();
@@ -285,5 +289,31 @@ class SalesForecastUploadServiceTest {
         assertEquals("", ex.getMessage());
         assertNotNull(ex.getDetails());
         assertEquals(0, ex.getDetails().size());
+    }
+
+    @Test
+    void upload_remarkColumn_setsAuthorAndTimeOnlyWhenNonBlank() {
+        SalesForecastConfig cfg = new SalesForecastConfig();
+        cfg.setIsClosed(false);
+        when(configRepository.findByMonth("202601")).thenReturn(Optional.of(cfg));
+        when(jdbcTemplate.queryForObject(anyString(), eq(Integer.class), eq(9L), eq("康達盛通"))).thenReturn(1);
+        when(excelParserService.parse(any())).thenReturn(List.of(
+                new SalesForecastRow("C", "S", "P1", "N", "A01", new BigDecimal("10"), "急單", 2),
+                new SalesForecastRow("C", "S", "P2", "N", "A01", new BigDecimal("10"), "  ", 3)
+        ));
+        when(erpProductService.validateProduct(anyString())).thenReturn(true);
+        service.upload(dummyFile(), "202601", "康達盛通", 9L, "sales");
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<SalesForecast>> captor = ArgumentCaptor.forClass(List.class);
+        verify(forecastRepository).saveAll(captor.capture());
+        List<SalesForecast> saved = captor.getValue();
+        assertEquals(2, saved.size());
+        assertEquals("急單", saved.get(0).getRemark());
+        assertEquals(9L, saved.get(0).getRemarkBy());
+        assertNotNull(saved.get(0).getRemarkAt());
+        assertNull(saved.get(1).getRemark());
+        assertNull(saved.get(1).getRemarkBy());
+        assertNull(saved.get(1).getRemarkAt());
     }
 }

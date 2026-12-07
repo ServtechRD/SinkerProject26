@@ -16,13 +16,20 @@ import com.sinker.app.repository.SalesForecastVersionReasonRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import jakarta.validation.Validation;
+import jakarta.validation.Validator;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.access.AccessDeniedException;
 
 import java.math.BigDecimal;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneId;
 import java.time.LocalDateTime;
 import java.util.*;
 
@@ -49,6 +56,9 @@ class SalesForecastServiceTest {
     private JdbcTemplate jdbcTemplate;
     @Mock
     private ForecastEditGuard editGuard;
+
+    @Spy
+    private RemarkWriter remarkWriter = new RemarkWriter(Clock.fixed(Instant.parse("2026-12-10T00:00:00Z"), ZoneId.of("Asia/Taipei")));
 
     @InjectMocks
     private SalesForecastService service;
@@ -524,6 +534,27 @@ class SalesForecastServiceTest {
     }
 
     @Test
+    void copyVersion_keepsRemarkAuthorAndTime() {
+        String month = "202601";
+        String channel = "大全聯";
+        when(jdbcTemplate.queryForObject(anyString(), eq(Integer.class), anyLong(), eq(channel))).thenReturn(1);
+        LocalDateTime at = LocalDateTime.of(2026, 1, 5, 9, 30);
+        SalesForecast src = createMockForecast(1, month, channel, "飲料類", "P001", "v1");
+        src.setRemark("急單");
+        src.setRemarkBy(7L);
+        src.setRemarkAt(at);
+        when(forecastRepository.findLatestByMonthAndChannel(month, channel)).thenReturn(List.of(src));
+
+        service.copyLatestToNewVersion(month, channel, 1L, "user");
+
+        ArgumentCaptor<SalesForecast> captor = ArgumentCaptor.forClass(SalesForecast.class);
+        verify(forecastRepository).save(captor.capture());
+        assertEquals("急單", captor.getValue().getRemark());
+        assertEquals(7L, captor.getValue().getRemarkBy());
+        assertEquals(at, captor.getValue().getRemarkAt());
+    }
+
+    @Test
     void deleteVersion_success_deletesRowsAndReason() {
         String month = "202601";
         String channel = "大全聯";
@@ -624,5 +655,83 @@ class SalesForecastServiceTest {
 
         assertThrows(AccessDeniedException.class, () ->
                 service.assertChannelAccessible(1L, "大全聯", "sales", Set.of("sales_forecast_config.view")));
+    }
+
+    // 控制器整合測試類別 setUp 既有失敗，改以 Bean Validation 驗證 200 字限制
+    @Test
+    void remarkOver200Chars_violatesSizeConstraint_onCreateAndUpdate() {
+        Validator validator = Validation.buildDefaultValidatorFactory().getValidator();
+
+        CreateForecastRequest create = new CreateForecastRequest();
+        create.setMonth("202601");
+        create.setChannel("大全聯");
+        create.setProductCode("P001");
+        create.setQuantity(BigDecimal.ONE);
+        create.setRemark("字".repeat(201));
+        assertEquals(List.of("remark must be at most 200 characters"),
+                validator.validate(create).stream().map(v -> v.getMessage()).toList());
+        create.setRemark("字".repeat(200));
+        assertTrue(validator.validate(create).isEmpty());
+
+        UpdateForecastRequest update = new UpdateForecastRequest();
+        update.setQuantity(BigDecimal.ONE);
+        update.setRemark("字".repeat(201));
+        assertEquals(List.of("remark must be at most 200 characters"),
+                validator.validate(update).stream().map(v -> v.getMessage()).toList());
+    }
+
+    @Test
+    void createForecast_withRemark_storesRemarkAndAuthor() {
+        CreateForecastRequest request = new CreateForecastRequest();
+        request.setMonth("202601");
+        request.setChannel("大全聯");
+        request.setProductCode("P001");
+        request.setQuantity(new BigDecimal("10"));
+        request.setRemark(" 9/30前需生產完成 ");
+
+        when(configRepository.findByMonth("202601")).thenReturn(Optional.of(openConfig));
+        when(jdbcTemplate.queryForObject(anyString(), eq(Integer.class), anyLong(), anyString())).thenReturn(1);
+        when(erpProductService.validateProduct("P001")).thenReturn(true);
+        when(forecastRepository.findDistinctVersionsByMonthAndChannel("202601", "大全聯"))
+                .thenReturn(List.of("v1"));
+        when(forecastRepository.save(any(SalesForecast.class))).thenAnswer(i -> i.getArgument(0));
+
+        service.createForecast(request, 7L, "user", Set.of());
+
+        ArgumentCaptor<SalesForecast> captor = ArgumentCaptor.forClass(SalesForecast.class);
+        verify(forecastRepository).save(captor.capture());
+        assertEquals("9/30前需生產完成", captor.getValue().getRemark());
+        assertEquals(7L, captor.getValue().getRemarkBy());
+        assertEquals(LocalDateTime.of(2026, 12, 10, 8, 0), captor.getValue().getRemarkAt());
+    }
+
+    @Test
+    void updateForecast_nullRemark_keepsExistingRemark() {
+        UpdateForecastRequest request = new UpdateForecastRequest();
+        request.setQuantity(new BigDecimal("150.75"));
+
+        SalesForecast existing = new SalesForecast();
+        existing.setId(1);
+        existing.setMonth("202601");
+        existing.setChannel("大全聯");
+        existing.setProductCode("P001");
+        existing.setQuantity(new BigDecimal("100.50"));
+        existing.setVersion("2026/01/15 14:30:00(大全聯)");
+        existing.setRemark("舊備註");
+        existing.setRemarkBy(3L);
+        existing.setRemarkAt(LocalDateTime.of(2026, 12, 1, 9, 0));
+
+        when(forecastRepository.findById(1)).thenReturn(Optional.of(existing));
+        when(configRepository.findByMonth("202601")).thenReturn(Optional.of(openConfig));
+        when(jdbcTemplate.queryForObject(anyString(), eq(Integer.class), anyLong(), anyString())).thenReturn(1);
+        when(forecastRepository.save(any(SalesForecast.class))).thenAnswer(i -> i.getArgument(0));
+
+        service.updateForecast(1, request, 7L, "user", Set.of());
+
+        ArgumentCaptor<SalesForecast> captor = ArgumentCaptor.forClass(SalesForecast.class);
+        verify(forecastRepository).save(captor.capture());
+        assertEquals("舊備註", captor.getValue().getRemark());
+        assertEquals(3L, captor.getValue().getRemarkBy());
+        assertEquals(LocalDateTime.of(2026, 12, 1, 9, 0), captor.getValue().getRemarkAt());
     }
 }

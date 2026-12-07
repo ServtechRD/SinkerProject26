@@ -123,6 +123,7 @@ export default function GiftForecastUploadPage() {
   // Block 3: 編輯/新增/分頁
   const [editingId, setEditingId] = useState(null)
   const [editingValue, setEditingValue] = useState('')
+  const [editRemark, setEditRemark] = useState('')
   const [savingEdit, setSavingEdit] = useState(false)
   const [resultPage, setResultPage] = useState(1)
   const [resultPageSize, setResultPageSize] = useState(10)
@@ -336,12 +337,14 @@ export default function GiftForecastUploadPage() {
     if (!canEditResult) return
     setEditingId(item.id)
     setEditingValue(String(item.quantity))
+    setEditRemark(item.remark ?? '')
     setTimeout(() => editInputRef.current?.focus(), 0)
   }
 
   const cancelEditing = () => {
     setEditingId(null)
     setEditingValue('')
+    setEditRemark('')
   }
 
   const saveEdit = async (id) => {
@@ -352,7 +355,7 @@ export default function GiftForecastUploadPage() {
     }
     setSavingEdit(true)
     try {
-      await updateGiftForecastItem(id, { quantity: numValue })
+      await updateGiftForecastItem(id, { quantity: numValue, remark: editRemark })
       toast.success('已儲存')
       await fetchResultList()
       cancelEditing()
@@ -714,7 +717,22 @@ export default function GiftForecastUploadPage() {
                                       )}
                                     </td>
                                     {showPlanner && <PlannerQtyCell item={item} planner={editStatus.plannerQuantities} />}
-                                    <td>{item.remark || '-'}</td>
+                                    <td>
+                                      {isEditing ? (
+                                        <input
+                                          type="text"
+                                          className="form-input"
+                                          maxLength={200}
+                                          aria-label="備註"
+                                          value={editRemark}
+                                          onChange={(e) => setEditRemark(e.target.value)}
+                                          onKeyDown={(e) => handleEditKeyDown(e, item.id)}
+                                          disabled={savingEdit}
+                                        />
+                                      ) : (
+                                        item.remark || '-'
+                                      )}
+                                    </td>
                                     {canEditResult && (
                                       <td className="actions-cell">
                                         {isEditing ? (

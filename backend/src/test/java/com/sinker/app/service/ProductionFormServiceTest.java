@@ -5,6 +5,7 @@ import com.sinker.app.config.ChannelProperties;
 import com.sinker.app.config.TestChannels;
 
 import com.sinker.app.dto.forecast.ChannelCellDTO;
+import com.sinker.app.dto.forecast.ChannelRemarkDTO;
 import com.sinker.app.dto.forecast.FormSummaryResponse;
 import com.sinker.app.dto.forecast.FormSummaryRowDTO;
 import com.sinker.app.dto.productionplan.ProductionFormRangeResponse;
@@ -26,6 +27,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -46,6 +48,9 @@ class ProductionFormServiceTest {
     private FormSummaryService formSummaryService;
     @Mock
     private SalesForecastFormVersionRepository formVersionRepository;
+
+    @Mock
+    private BusinessRemarkService businessRemarkService;
 
     @Spy
     private ChannelProperties channelProperties = TestChannels.PROPS;
@@ -104,6 +109,43 @@ class ProductionFormServiceTest {
         assertEquals(List.of("v1"), resp.getVersions());
         assertEquals(1, resp.getRows().size());
         assertEquals("P001", resp.getRows().get(0).getProductCode());
+    }
+
+    @Test
+    void getProductionFormByMonthRange_salesRemarks_orderedByMonthThenChannel() {
+        when(inventoryForecastRepository.findDistinctVersionsByMonthBetween("202611", "202612"))
+                .thenReturn(List.of("v1"));
+        for (String m : List.of("202611", "202612")) {
+            InventorySalesForecast inv = new InventorySalesForecast();
+            inv.setProductCode("P001");
+            inv.setWarehouseLocation("A01");
+            inv.setCategory("C");
+            inv.setSpec("S");
+            inv.setProductName("N");
+            when(inventoryForecastRepository.findByMonthAndVersionOrderByProductCodeAsc(m, "v1"))
+                    .thenReturn(List.of(inv));
+            when(formVersionRepository.findByMonthOrderByVersionNoDesc(m)).thenReturn(List.of());
+            FormSummaryResponse fs = new FormSummaryResponse();
+            fs.setRows(List.of());
+            when(formSummaryService.getFormSummary(m, null)).thenReturn(fs);
+        }
+        when(businessRemarkService.collect("202611")).thenReturn(Map.of("P001",
+                List.of(new ChannelRemarkDTO("全聯", "202611", "a"))));
+        when(businessRemarkService.collect("202612")).thenReturn(Map.of("P001",
+                List.of(new ChannelRemarkDTO("康達盛通", "202612", "b"), new ChannelRemarkDTO("全聯", "202612", "c"))));
+
+        ProductionFormRowDTO row = service.getProductionFormByMonthRange("202611", "202612", "v1").getRows().get(0);
+
+        var rm = row.getSalesRemarks();
+        assertEquals(3, rm.size());
+        assertEquals("202611", rm.get(0).getMonth());
+        assertEquals("全聯", rm.get(0).getChannel());
+        assertEquals("202612", rm.get(1).getMonth());
+        assertEquals("康達盛通", rm.get(1).getChannel());
+        assertEquals("202612", rm.get(2).getMonth());
+        assertEquals("全聯", rm.get(2).getChannel());
+        // 生管修改原因不受影響
+        assertTrue(row.getRemarks() == null || row.getRemarks().isEmpty());
     }
 
     @Test

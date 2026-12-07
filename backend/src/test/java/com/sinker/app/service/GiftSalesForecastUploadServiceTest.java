@@ -21,6 +21,9 @@ import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.security.access.AccessDeniedException;
 
 import java.math.BigDecimal;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.Optional;
 
@@ -49,7 +52,7 @@ class GiftSalesForecastUploadServiceTest {
     @BeforeEach
     void setUp() {
         service = new GiftSalesForecastUploadService(
-                forecastRepository, configRepository, excelParserService, erpProductService, jdbcTemplate, editGuard, TestChannels.PROPS
+                forecastRepository, configRepository, excelParserService, erpProductService, jdbcTemplate, editGuard, TestChannels.PROPS, new RemarkWriter(Clock.fixed(Instant.parse("2026-12-10T00:00:00Z"), ZoneId.of("Asia/Taipei")))
         );
     }
 
@@ -161,5 +164,39 @@ class GiftSalesForecastUploadServiceTest {
 
     private MockMultipartFile txtFile() {
         return new MockMultipartFile("file", "test.txt", "text/plain", "x".getBytes());
+    }
+
+    @Test
+    void upload_remarkColumn_setsAuthorAndTimeOnlyWhenNonBlank() {
+        SalesForecastConfig cfg = new SalesForecastConfig();
+        cfg.setIsClosed(false);
+        when(configRepository.findByMonth("202601")).thenReturn(Optional.of(cfg));
+        when(jdbcTemplate.queryForObject(anyString(), eq(Integer.class), eq(9L), eq("康達盛通"))).thenReturn(1);
+        when(excelParserService.parseCsv(any())).thenReturn(List.of(
+                new SalesForecastRow("C", "S", "P1", "N", "A01", new BigDecimal("10"), "急單", 2),
+                new SalesForecastRow("C", "S", "P2", "N", "A01", new BigDecimal("10"), "  ", 3)
+        ));
+        when(erpProductService.validateProduct(anyString())).thenReturn(true);
+        ProductDTO p = new ProductDTO();
+        p.setCode("P");
+        p.setName("N1");
+        p.setCategoryName("C1");
+        p.setSpec("S1");
+        p.setWarehouseLocation("A99");
+        when(erpProductService.findProduct(anyString())).thenReturn(Optional.of(p));
+
+        service.upload(csvFile(), "202601", "康達盛通", 9L, "sales");
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<GiftSalesForecast>> captor = ArgumentCaptor.forClass(List.class);
+        verify(forecastRepository).saveAll(captor.capture());
+        List<GiftSalesForecast> saved = captor.getValue();
+        assertEquals(2, saved.size());
+        assertEquals("急單", saved.get(0).getRemark());
+        assertEquals(9L, saved.get(0).getRemarkBy());
+        assertNotNull(saved.get(0).getRemarkAt());
+        assertNull(saved.get(1).getRemark());
+        assertNull(saved.get(1).getRemarkBy());
+        assertNull(saved.get(1).getRemarkAt());
     }
 }

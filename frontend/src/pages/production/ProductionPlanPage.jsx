@@ -5,6 +5,8 @@ import {
 } from '../../api/productionPlan'
 import { useAuth } from '../../contexts/AuthContext'
 import { useToast } from '../../components/Toast'
+import RemarkCell from '../../components/remark/RemarkCell'
+import { remarksToText } from '../../components/remark/remarkUtils'
 import './ProductionPlan.css'
 
 const MAX_MONTH_RANGE = 4
@@ -137,7 +139,8 @@ export default function ProductionPlanPage() {
       '合計 Total',
       '原始預估',
       '差異',
-      '備註',
+      '業務備註',
+      '生管備註',
     ]
     const rows = data.map((row) => {
       const chData = row.channel_data ?? row.channelData ?? []
@@ -162,6 +165,7 @@ export default function ProductionPlanPage() {
         aggTotal,
         num(row.original_forecast ?? row.originalForecast),
         num(row.difference),
+        remarksToText(row.sales_remarks),
         row.remarks ?? '',
       ]
     })
@@ -326,7 +330,8 @@ export default function ProductionPlanPage() {
                     <th colSpan={monthKeys.length + 1} className="aggregate-group numeric-col">合計</th>
                     <th rowSpan={2} className="numeric-col production-form-th-span">原始預估</th>
                     <th rowSpan={2} className="numeric-col production-form-th-span">差異</th>
-                    <th rowSpan={2} className="production-form-th-span">備註</th>
+                    <th rowSpan={2} className="production-form-th-span">業務備註</th>
+                    <th rowSpan={2} className="production-form-th-span">生管備註</th>
                   </tr>
                   <tr>
                     {(channels.length ? channels : (data[0]?.channel_data ?? []).map((c) => c.channel)).map((chName) => (
@@ -380,6 +385,7 @@ export default function ProductionPlanPage() {
                         <td className={`numeric-col ${diff > 0 ? 'diff-positive' : diff < 0 ? 'diff-negative' : ''}`}>
                           {diff > 0 ? '+' : ''}{diff}
                         </td>
+                        <td className="remarks-cell"><RemarkCell remarks={row.sales_remarks ?? []} title={`業務備註 ${row.product_code ?? ''}`} /></td>
                         <td className="remarks-cell">{row.remarks ?? '-'}</td>
                       </tr>
                     )

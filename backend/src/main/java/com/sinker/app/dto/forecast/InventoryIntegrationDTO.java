@@ -3,6 +3,8 @@ package com.sinker.app.dto.forecast;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.List;
 
 public class InventoryIntegrationDTO {
 
@@ -35,6 +37,9 @@ public class InventoryIntegrationDTO {
     private LocalDateTime createdAt;
     @JsonProperty("updated_at")
     private LocalDateTime updatedAt;
+    /** 業務備註（自動帶入）：該月各通路業務備註 */
+    @JsonProperty("sales_remarks")
+    private List<ChannelRemarkDTO> salesRemarks = new ArrayList<>();
 
     public InventoryIntegrationDTO() {
         this.salesQuantity = BigDecimal.ZERO;
@@ -93,4 +98,9 @@ public class InventoryIntegrationDTO {
 
     public LocalDateTime getUpdatedAt() { return updatedAt; }
     public void setUpdatedAt(LocalDateTime updatedAt) { this.updatedAt = updatedAt; }
+
+    public List<ChannelRemarkDTO> getSalesRemarks() { return salesRemarks; }
+    public void setSalesRemarks(List<ChannelRemarkDTO> salesRemarks) {
+        this.salesRemarks = salesRemarks != null ? salesRemarks : new ArrayList<>();
+    }
 }

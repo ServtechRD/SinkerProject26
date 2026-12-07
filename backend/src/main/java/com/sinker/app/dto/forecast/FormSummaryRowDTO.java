@@ -19,9 +19,12 @@ public class FormSummaryRowDTO {
     private String productName;
     @JsonProperty("product_code")
     private String productCode;
-    /** 各通路列備註（與版本修改原因獨立），順序同 channel_order */
+    /** 業務備註（自動帶入），來源 BusinessRemarkService */
     @JsonProperty("remarks")
     private List<ChannelRemarkDTO> remarks;
+    /** 生管備註（修改原因）：此版本此品號的生管每列備註 */
+    @JsonProperty("planner_remark")
+    private String plannerRemark;
     @JsonProperty("channel_cells")
     private List<ChannelCellDTO> channelCells;
 
@@ -42,6 +45,9 @@ public class FormSummaryRowDTO {
 
     public List<ChannelRemarkDTO> getRemarks() { return remarks; }
     public void setRemarks(List<ChannelRemarkDTO> remarks) { this.remarks = remarks; }
+
+    public String getPlannerRemark() { return plannerRemark; }
+    public void setPlannerRemark(String plannerRemark) { this.plannerRemark = plannerRemark; }
 
     public List<ChannelCellDTO> getChannelCells() { return channelCells; }
     public void setChannelCells(List<ChannelCellDTO> channelCells) { this.channelCells = channelCells; }

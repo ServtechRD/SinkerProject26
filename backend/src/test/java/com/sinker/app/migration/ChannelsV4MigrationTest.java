@@ -64,4 +64,20 @@ class ChannelsV4MigrationTest {
 
         jdbc.update("DELETE FROM sales_channels_users WHERE user_id = ?", uid);
     }
+
+    // V38：庫存銷量預估量整合資料由舊預估算出，隨 V37 一併清空
+    @Test
+    void v38Applied_andScriptClearsInventorySalesForecast() throws Exception {
+        assertEquals(1, jdbc.queryForObject(
+                "SELECT COUNT(*) FROM flyway_schema_history WHERE version = '38' AND success = 1", Integer.class));
+        jdbc.update("INSERT INTO inventory_sales_forecast (month, product_code, product_name, category, spec, " +
+                "warehouse_location, version, query_start_date, query_end_date) " +
+                "VALUES ('209912', 'V38TEST', '品名', '中類', '規格', 'A01', 'v38', '2099-12-01', '2099-12-31')");
+
+        try (Connection conn = dataSource.getConnection()) {
+            ScriptUtils.executeSqlScript(conn, new ClassPathResource("db/migration/V38__clear_inventory_sales_forecast.sql"));
+        }
+
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM inventory_sales_forecast", Integer.class));
+    }
 }

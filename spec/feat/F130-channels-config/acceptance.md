@@ -13,6 +13,7 @@
    - `sales` 帳號擁有 14 個通路。
    - 原擁有「PX + 大全聯」者擁有「全聯」「大全聯」；原擁有「Ok+萊爾富」者擁有「萊爾富」「OK便利」；家樂福→康達盛通、市面經銷→經銷、美聯社→美廉社。
    - 資料庫不再有任何舊通路名稱；`sales_forecast_config`、主檔、使用者、角色權限不變。
+   - V38：`inventory_sales_forecast` 為空。
 
 ## Build / Test
 9) `ChannelProperties` 單元測試：正常清單、空清單、重複、空白名稱。

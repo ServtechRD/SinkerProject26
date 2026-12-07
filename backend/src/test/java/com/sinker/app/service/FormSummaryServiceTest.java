@@ -449,6 +449,32 @@ class FormSummaryServiceTest {
     }
 
     @Test
+    void saveFormSummaryVersion_skipsPlannerRemarkForBlankProductCode() {
+        when(configRepository.findByMonth(MONTH)).thenReturn(Optional.of(closedConfig()));
+        doNothing().when(service).ensureFormVersion1Exists(eq(MONTH), any(SalesForecastConfig.class));
+        when(formVersionRepository.findByMonthOrderByVersionNoDesc(MONTH)).thenReturn(List.of(formVer(2, null)));
+
+        SaveFormSummaryVersionRequest.FormSummaryRowEditDTO r1 = new SaveFormSummaryVersionRequest.FormSummaryRowEditDTO();
+        r1.setProductCode(null);
+        r1.setPlannerRemark("甲");
+        SaveFormSummaryVersionRequest.FormSummaryRowEditDTO r2 = new SaveFormSummaryVersionRequest.FormSummaryRowEditDTO();
+        r2.setProductCode("  ");
+        r2.setPlannerRemark("乙");
+        SaveFormSummaryVersionRequest.FormSummaryRowEditDTO r3 = new SaveFormSummaryVersionRequest.FormSummaryRowEditDTO();
+        r3.setProductCode("P001");
+        r3.setPlannerRemark("加量");
+        SaveFormSummaryVersionRequest req = new SaveFormSummaryVersionRequest();
+        req.setRows(List.of(r1, r2, r3));
+
+        service.saveFormSummaryVersion(MONTH, req, 1L);
+
+        ArgumentCaptor<SalesForecastPlannerRemark> pc = ArgumentCaptor.forClass(SalesForecastPlannerRemark.class);
+        verify(plannerRemarkRepository, times(1)).save(pc.capture());
+        assertEquals("P001", pc.getValue().getProductCode());
+        assertEquals("加量", pc.getValue().getRemark());
+    }
+
+    @Test
     void mergeReopenedChannels_copiesPreviousPlannerRemarks() {
         when(configRepository.findByMonth(MONTH)).thenReturn(Optional.of(closedConfig()));
         when(formVersionRepository.countByMonth(MONTH)).thenReturn(2L);

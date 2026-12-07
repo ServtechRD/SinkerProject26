@@ -388,8 +388,12 @@ public class FormSummaryService {
         }
         // 生管每列備註（修改原因）：非空白者存入此版本
         for (SaveFormSummaryVersionRequest.FormSummaryRowEditDTO row : rows) {
+            // 品號為空者略過：避免多列空品號撞唯一鍵 (month, version_no, product_code)，且讀取端對空品號本就不顯示
+            if (!StringUtils.hasText(row.getProductCode())) {
+                continue;
+            }
             if (StringUtils.hasText(row.getPlannerRemark())) {
-                savePlannerRemark(month, nextNo, row.getProductCode() != null ? row.getProductCode() : "",
+                savePlannerRemark(month, nextNo, row.getProductCode(),
                         row.getPlannerRemark().trim(), now);
             }
         }

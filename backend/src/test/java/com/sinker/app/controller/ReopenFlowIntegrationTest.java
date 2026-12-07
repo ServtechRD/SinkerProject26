@@ -172,14 +172,18 @@ class ReopenFlowIntegrationTest {
     }
 
     @Test
-    void saveFormVersion_blankReason_badRequest() throws Exception {
+    void saveFormVersion_blankReason_created() throws Exception {
+        // v4：生管修改原因選填
         mockMvc.perform(post("/api/sales-forecast/form-summary/save-version")
                         .param("month", MONTH)
                         .header("Authorization", "Bearer " + adminToken)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"change_reason\":\"  \",\"rows\":[]}"))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.message").value("change_reason is required"));
+                .andExpect(status().isCreated());
+        Integer logs = jdbc.queryForObject(
+                "SELECT COUNT(*) FROM sales_forecast_form_log WHERE month = ? AND action = 'CORRECTION'",
+                Integer.class, MONTH);
+        assertEquals(1, logs);
     }
 
     @Test

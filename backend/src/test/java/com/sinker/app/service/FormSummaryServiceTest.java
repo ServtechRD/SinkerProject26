@@ -267,6 +267,26 @@ class FormSummaryServiceTest {
     }
 
     @Test
+    void saveFormSummaryVersion_blankReason_savesNullReasonAndLogsWithoutReason() {
+        // v4：生管修改原因選填
+        SalesForecastConfig config = closedConfig();
+        when(configRepository.findByMonth(MONTH)).thenReturn(Optional.of(config));
+        doNothing().when(service).ensureFormVersion1Exists(eq(MONTH), any(SalesForecastConfig.class));
+        when(formVersionRepository.findByMonthOrderByVersionNoDesc(MONTH)).thenReturn(List.of(formVer(2, "old")));
+
+        SaveFormSummaryVersionRequest req = new SaveFormSummaryVersionRequest();
+        req.setChangeReason("   ");
+        req.setRows(List.of());
+
+        int versionNo = service.saveFormSummaryVersion(MONTH, req, 1L);
+
+        verify(formVersionRepository).save(argThat(v -> v.getVersionNo() == 3 && v.getChangeReason() == null));
+        verify(formLogService).record(eq(MONTH), isNull(),
+                eq(com.sinker.app.entity.FormLogAction.CORRECTION), eq(1L),
+                argThat(detail -> detail.equals("產生版本 form_v" + versionNo)));
+    }
+
+    @Test
     void createFormVersion1Snapshot_notClosed_throws() {
         SalesForecastConfig config = new SalesForecastConfig();
         config.setIsClosed(false);

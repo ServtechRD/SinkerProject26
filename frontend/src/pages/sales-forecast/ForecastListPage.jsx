@@ -450,7 +450,6 @@ export default function ForecastListPage() {
   }
 
   const handleSaveConfirm = () => {
-    if (!saveReason.trim()) return
     setSaveConfirmOpen(false)
     performSave(saveReason)
   }
@@ -791,14 +790,13 @@ export default function ForecastListPage() {
           <ConfirmDialog
             open={saveConfirmOpen}
             title="確認儲存"
-            message="是否確認修改？請填寫生管備註（修改原因）。"
+            message="是否確認修改？可填寫生管備註（修改原因），選填。"
             onConfirm={handleSaveConfirm}
             onCancel={() => setSaveConfirmOpen(false)}
             confirmText="是"
             confirmButtonClass="btn--primary"
-            confirmDisabled={!saveReason.trim()}
           >
-            <label htmlFor="saveChangeReason">生管備註（修改原因）*</label>
+            <label htmlFor="saveChangeReason">生管備註（修改原因）</label>
             <textarea
               id="saveChangeReason"
               className="form-input"

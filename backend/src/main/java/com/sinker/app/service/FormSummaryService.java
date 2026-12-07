@@ -331,6 +331,8 @@ public class FormSummaryService {
         if (!Boolean.TRUE.equals(config.getIsClosed())) {
             throw new IllegalArgumentException("Month is not closed");
         }
+        // v4：修改原因選填，空白視為未填
+        String reason = StringUtils.hasText(request.getChangeReason()) ? request.getChangeReason().trim() : null;
         ensureFormVersion1Exists(month, config);
         List<SalesForecastFormVersion> existing = formVersionRepository.findByMonthOrderByVersionNoDesc(month);
         int nextNo = existing.isEmpty() ? 2 : existing.get(0).getVersionNo() + 1;
@@ -339,7 +341,7 @@ public class FormSummaryService {
         newVer.setMonth(month);
         newVer.setVersionNo(nextNo);
         newVer.setCreatedAt(LocalDateTime.now());
-        newVer.setChangeReason(request.getChangeReason());
+        newVer.setChangeReason(reason);
         formVersionRepository.save(newVer);
 
         String versionLabel = "form_v" + nextNo;
@@ -389,7 +391,7 @@ public class FormSummaryService {
         }
         log.info("Saved form summary version {} for month {}, {} rows", nextNo, month, inserted);
         formLogService.record(month, null, FormLogAction.CORRECTION, userId,
-                "產生版本 " + versionLabel + "；原因：" + request.getChangeReason());
+                "產生版本 " + versionLabel + (reason != null ? "；原因：" + reason : ""));
         return nextNo;
     }
 

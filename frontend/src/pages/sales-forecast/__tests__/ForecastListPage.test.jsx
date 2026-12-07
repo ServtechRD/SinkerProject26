@@ -378,14 +378,16 @@ describe('ForecastListPage', () => {
       ])
     })
 
-    it('修改原因空白時不能確認儲存', async () => {
+    it('修改原因空白也能儲存（v4 選填）', async () => {
+      saveFormSummaryVersion.mockResolvedValue({ version_no: 2 })
       await openSummary()
       await userEvent.click(screen.getByRole('button', { name: '編輯' }))
       await userEvent.click(screen.getByRole('button', { name: '儲存' }))
-      expect(screen.getByRole('button', { name: '是' })).toBeDisabled()
-      await userEvent.type(screen.getByLabelText(/生管備註（修改原因）/), '   ')
-      expect(screen.getByRole('button', { name: '是' })).toBeDisabled()
-      expect(saveFormSummaryVersion).not.toHaveBeenCalled()
+      expect(screen.getByLabelText(/生管備註（修改原因）/)).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: '是' })).toBeEnabled()
+      await userEvent.click(screen.getByRole('button', { name: '是' }))
+      await waitFor(() => expect(saveFormSummaryVersion).toHaveBeenCalled())
+      expect(saveFormSummaryVersion.mock.calls[0][1].change_reason).toBe('')
     })
   })
 })

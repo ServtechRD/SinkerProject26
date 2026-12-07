@@ -147,6 +147,26 @@ describe('InventoryIntegrationPage', () => {
     //expect(screen.getByText('100.00')).toBeInTheDocument()
   })
 
+  it('should show 業務備註 column with sales remarks', async () => {
+    const user = userEvent.setup()
+    inventoryApi.getInventoryIntegration.mockResolvedValue([
+      {
+        ...mockData[0],
+        sales_remarks: [{ channel: '全聯', month: '202612', text: '加量', author: '王小明', at: '2026-12-08T10:00:00' }],
+      },
+      mockData[1],
+    ])
+
+    renderWithContext()
+    await user.click(screen.getByRole('button', { name: '查詢' }))
+
+    await waitFor(() => {
+      expect(screen.getByText('P001')).toBeInTheDocument()
+    })
+    expect(screen.getByText('業務備註')).toBeInTheDocument()
+    expect(screen.getByText('[全聯/12月]')).toBeInTheDocument()
+  })
+
   it('should show loading state during query', async () => {
     const user = userEvent.setup()
     inventoryApi.getInventoryIntegration.mockImplementation(

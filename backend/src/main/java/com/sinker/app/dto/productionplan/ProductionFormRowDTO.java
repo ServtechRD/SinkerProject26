@@ -1,6 +1,7 @@
 package com.sinker.app.dto.productionplan;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
+import com.sinker.app.dto.forecast.ChannelRemarkDTO;
 
 import java.math.BigDecimal;
 import java.util.ArrayList;
@@ -38,6 +39,10 @@ public class ProductionFormRowDTO {
     private BigDecimal difference = BigDecimal.ZERO;
     private String remarks;
 
+    /** 業務備註（自動帶入）：查詢區間各月業務備註，先月份再通路 */
+    @JsonProperty("sales_remarks")
+    private List<ChannelRemarkDTO> salesRemarks = new ArrayList<>();
+
     @JsonProperty("production_form_id")
     private Integer productionFormId; // for buffer update
 
@@ -65,6 +70,8 @@ public class ProductionFormRowDTO {
     public void setDifference(BigDecimal difference) { this.difference = difference; }
     public String getRemarks() { return remarks; }
     public void setRemarks(String remarks) { this.remarks = remarks; }
+    public List<ChannelRemarkDTO> getSalesRemarks() { return salesRemarks; }
+    public void setSalesRemarks(List<ChannelRemarkDTO> salesRemarks) { this.salesRemarks = salesRemarks != null ? salesRemarks : new ArrayList<>(); }
     public Integer getProductionFormId() { return productionFormId; }
     public void setProductionFormId(Integer productionFormId) { this.productionFormId = productionFormId; }
 }

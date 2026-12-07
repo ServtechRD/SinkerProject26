@@ -1,5 +1,6 @@
 package com.sinker.app.service;
 
+import com.sinker.app.dto.forecast.ChannelRemarkDTO;
 import com.sinker.app.dto.forecast.InventoryIntegrationDTO;
 import com.sinker.app.entity.InventorySalesForecast;
 import com.sinker.app.entity.SalesForecast;
@@ -28,11 +29,14 @@ public class InventoryIntegrationService {
     private final SalesForecastRepository salesForecastRepository;
     private final InventorySalesForecastRepository inventoryForecastRepository;
     private final ErpInventoryService erpInventoryService;
+    private final BusinessRemarkService businessRemarkService;
 
     public InventoryIntegrationService(
             SalesForecastRepository salesForecastRepository,
             InventorySalesForecastRepository inventoryForecastRepository,
-            ErpInventoryService erpInventoryService) {
+            ErpInventoryService erpInventoryService,
+            BusinessRemarkService businessRemarkService) {
+        this.businessRemarkService = businessRemarkService;
         this.salesForecastRepository = salesForecastRepository;
         this.inventoryForecastRepository = inventoryForecastRepository;
         this.erpInventoryService = erpInventoryService;
@@ -63,17 +67,31 @@ public class InventoryIntegrationService {
         log.info("queryInventoryIntegration: month={}, startDate={}, endDate={}, version={}",
                 month, startDate, endDate, version);
 
-        // Version query mode: retrieve saved data
+        List<InventoryIntegrationDTO> result;
         if (version != null && !version.isEmpty()) {
-            return loadSavedData(month, version);
+            // Version query mode: retrieve saved data
+            result = loadSavedData(month, version);
+        } else {
+            // Real-time query mode: month required, aggregate from sales forecast and save
+            if (month == null || month.isEmpty()) {
+                throw new IllegalArgumentException("month parameter is required when not querying by version");
+            }
+            result = performRealTimeQuery(normalizeMonth(month), startDate, endDate);
         }
+        attachSalesRemarks(result);
+        return result;
+    }
 
-        // Real-time query mode: month required, aggregate from sales forecast and save
-        if (month == null || month.isEmpty()) {
-            throw new IllegalArgumentException("month parameter is required when not querying by version");
+    /** 帶入業務備註：以每列自身月份（YYYYMM）即時收集，兩條回傳路徑共用 */
+    private void attachSalesRemarks(List<InventoryIntegrationDTO> rows) {
+        Map<String, Map<String, List<ChannelRemarkDTO>>> byMonth = new HashMap<>();
+        for (InventoryIntegrationDTO dto : rows) {
+            String m = normalizeMonth(dto.getMonth());
+            if (m == null) continue;
+            Map<String, List<ChannelRemarkDTO>> remarks =
+                    byMonth.computeIfAbsent(m, businessRemarkService::collect);
+            dto.setSalesRemarks(remarks.getOrDefault(dto.getProductCode(), List.of()));
         }
-        String normalizedMonth = normalizeMonth(month);
-        return performRealTimeQuery(normalizedMonth, startDate, endDate);
     }
 
     /**

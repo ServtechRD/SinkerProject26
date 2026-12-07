@@ -7,6 +7,7 @@ import {
 } from '../../api/inventory'
 import { useAuth } from '../../contexts/AuthContext'
 import { useToast } from '../../components/Toast'
+import RemarkCell from '../../components/remark/RemarkCell'
 import './InventoryIntegration.css'
 
 const QUERY_MODE_DATE = 'date'
@@ -528,6 +529,7 @@ export default function InventoryIntegrationPage() {
                 <th className="align-right sortable" onClick={() => handleSort('modifiedSubtotal')}>
                   修改後小計 {sortConfig.key === 'modifiedSubtotal' && (sortConfig.direction === 'asc' ? '▲' : '▼')}
                 </th>
+                <th>業務備註</th>
               </tr>
             </thead>
             <tbody>
@@ -564,6 +566,12 @@ export default function InventoryIntegrationPage() {
                         />
                       ) : (
                         formatNumber(subtotalDisplay)
+                      )}
+                    </td>
+                    <td>
+                      {/* 無備註時留空，避免與既有「null 品名顯示 -」的排序測試混淆 */}
+                      {row.sales_remarks?.length > 0 && (
+                        <RemarkCell remarks={row.sales_remarks} title={`業務備註 ${row.productCode ?? row.product_code ?? ''}`} />
                       )}
                     </td>
                   </tr>

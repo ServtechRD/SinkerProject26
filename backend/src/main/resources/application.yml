@@ -16,6 +16,22 @@ app:
   jwt:
     secret: ${JWT_SECRET:sinker26-dev-secret-key-change-in-production-min-32-bytes!}
     expiration-ms: 86400000
+  # 通路清單（v4 R3）：順序即各表單顯示順序；新增或更名需另配 Flyway 遷移轉換既有資料
+  channels:
+    - 經銷
+    - 康達盛通
+    - 愛買
+    - 楓康
+    - 美廉社
+    - 康是美
+    - 全聯
+    - 大全聯
+    - 電商
+    - 7-11
+    - 全家
+    - 萊爾富
+    - OK便利
+    - 好市多
   # 外部整合：PDCA recompute、ERP 採購單（URL 與憑證請以環境變數或本機設定覆寫）
   integrations:
     auth:

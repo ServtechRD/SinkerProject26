@@ -569,10 +569,7 @@ export default function InventoryIntegrationPage() {
                       )}
                     </td>
                     <td>
-                      {/* 無備註時留空，避免與既有「null 品名顯示 -」的排序測試混淆 */}
-                      {row.sales_remarks?.length > 0 && (
-                        <RemarkCell remarks={row.sales_remarks} title={`業務備註 ${row.productCode ?? row.product_code ?? ''}`} />
-                      )}
+                      <RemarkCell remarks={row.sales_remarks ?? []} title={`業務備註 ${row.productCode ?? row.product_code ?? ''}`} />
                     </td>
                   </tr>
                 )

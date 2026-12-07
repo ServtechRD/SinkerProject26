@@ -45,7 +45,7 @@ class SalesForecastUploadControllerIntegrationTest {
     @MockBean private ErpProductService erpProductService;
 
     private static final String MONTH = "209801";
-    private static final String CHANNEL = "家樂福";
+    private static final String CHANNEL = "康達盛通";
 
     private String adminToken;
     private Long adminId;
@@ -260,8 +260,8 @@ class SalesForecastUploadControllerIntegrationTest {
 
     @Test
     void testUpload_DoesNotOwnChannel() throws Exception {
-        // Sales user does NOT own "PX + 大全聯" (only owns "家樂福")
-        String targetChannel = "PX + 大全聯";
+        // Sales user does NOT own "全聯" (only owns "康達盛通")
+        String targetChannel = "全聯";
 
         MockMultipartFile file = createExcelFile(3);
         mockMvc.perform(multipart("/api/sales-forecast/upload")
@@ -411,7 +411,7 @@ class SalesForecastUploadControllerIntegrationTest {
 
     @Test
     void testUpload_SalesUserWithChannelOwnership_Success() throws Exception {
-        // Sales user owns CHANNEL (家樂福)
+        // Sales user owns CHANNEL (康達盛通)
         MockMultipartFile file = createExcelFile(2);
 
         mockMvc.perform(multipart("/api/sales-forecast/upload")
@@ -483,7 +483,7 @@ class SalesForecastUploadControllerIntegrationTest {
 
     @Test
     void testTemplateDownload_ValidExcelContent() throws Exception {
-        byte[] responseBytes = mockMvc.perform(get("/api/sales-forecast/template").param("channel", "家樂福")
+        byte[] responseBytes = mockMvc.perform(get("/api/sales-forecast/template").param("channel", "康達盛通")
                         .header("Authorization", "Bearer " + adminToken))
                 .andExpect(status().isOk())
                 .andReturn()

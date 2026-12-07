@@ -298,7 +298,7 @@ class FlywayMigrationTest {
                     jdbc.update("INSERT INTO sales_channels_users (user_id, channel) VALUES (?, 'PX/大全聯')", adminId));
 
             // Different channel for same user should succeed
-            jdbc.update("INSERT INTO sales_channels_users (user_id, channel) VALUES (?, '家樂福')", adminId);
+            jdbc.update("INSERT INTO sales_channels_users (user_id, channel) VALUES (?, '康達盛通')", adminId);
         } finally {
             jdbc.update("DELETE FROM sales_channels_users WHERE user_id = ?", adminId);
         }

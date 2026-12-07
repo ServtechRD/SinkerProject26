@@ -21,7 +21,7 @@ class ExcelTemplateServiceTest {
 
     @Test
     void testGenerateTemplate_ReturnsBytes() {
-        byte[] result = service.generateTemplate("家樂福");
+        byte[] result = service.generateTemplate("康達盛通");
         assertNotNull(result, "Result should not be null");
         assertTrue(result.length > 0, "Result should not be empty");
     }

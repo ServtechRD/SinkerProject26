@@ -1,5 +1,7 @@
 package com.sinker.app.service;
 
+import com.sinker.app.config.TestChannels;
+
 import com.sinker.app.dto.forecast.UploadResponse;
 import com.sinker.app.dto.reference.ProductDTO;
 import com.sinker.app.entity.GiftSalesForecast;
@@ -47,7 +49,7 @@ class GiftSalesForecastUploadServiceTest {
     @BeforeEach
     void setUp() {
         service = new GiftSalesForecastUploadService(
-                forecastRepository, configRepository, excelParserService, erpProductService, jdbcTemplate, editGuard
+                forecastRepository, configRepository, excelParserService, erpProductService, jdbcTemplate, editGuard, TestChannels.PROPS
         );
     }
 
@@ -56,7 +58,7 @@ class GiftSalesForecastUploadServiceTest {
         SalesForecastConfig cfg = new SalesForecastConfig();
         cfg.setIsClosed(false);
         when(configRepository.findByMonth("202601")).thenReturn(Optional.of(cfg));
-        when(jdbcTemplate.queryForObject(anyString(), eq(Integer.class), eq(1L), eq("家樂福"))).thenReturn(1);
+        when(jdbcTemplate.queryForObject(anyString(), eq(Integer.class), eq(1L), eq("康達盛通"))).thenReturn(1);
         when(excelParserService.parseCsv(any())).thenReturn(List.of(
                 new SalesForecastRow("C", "S", "P1", "N", "A01", new BigDecimal("10"), "", 2)
         ));
@@ -69,7 +71,7 @@ class GiftSalesForecastUploadServiceTest {
         p.setWarehouseLocation("A99");
         when(erpProductService.findProduct("P1")).thenReturn(Optional.of(p));
 
-        UploadResponse resp = service.upload(csvFile(), "202601", "家樂福", 1L, "sales");
+        UploadResponse resp = service.upload(csvFile(), "202601", "康達盛通", 1L, "sales");
 
         assertEquals(1, resp.getRowsProcessed());
         verify(excelParserService).parseCsv(any());
@@ -81,10 +83,10 @@ class GiftSalesForecastUploadServiceTest {
         SalesForecastConfig cfg = new SalesForecastConfig();
         cfg.setIsClosed(false);
         when(configRepository.findByMonth("202601")).thenReturn(Optional.of(cfg));
-        when(jdbcTemplate.queryForObject(anyString(), eq(Integer.class), eq(1L), eq("家樂福"))).thenReturn(1);
+        when(jdbcTemplate.queryForObject(anyString(), eq(Integer.class), eq(1L), eq("康達盛通"))).thenReturn(1);
 
         assertThrows(IllegalArgumentException.class,
-                () -> service.upload(txtFile(), "202601", "家樂福", 1L, "sales"));
+                () -> service.upload(txtFile(), "202601", "康達盛通", 1L, "sales"));
     }
 
     @Test
@@ -92,10 +94,10 @@ class GiftSalesForecastUploadServiceTest {
         SalesForecastConfig cfg = new SalesForecastConfig();
         cfg.setIsClosed(false);
         when(configRepository.findByMonth("202601")).thenReturn(Optional.of(cfg));
-        when(jdbcTemplate.queryForObject(anyString(), eq(Integer.class), eq(1L), eq("家樂福"))).thenReturn(0);
+        when(jdbcTemplate.queryForObject(anyString(), eq(Integer.class), eq(1L), eq("康達盛通"))).thenReturn(0);
 
         assertThrows(AccessDeniedException.class,
-                () -> service.upload(xlsxFile(), "202601", "家樂福", 1L, "sales"));
+                () -> service.upload(xlsxFile(), "202601", "康達盛通", 1L, "sales"));
     }
 
     @Test
@@ -103,14 +105,14 @@ class GiftSalesForecastUploadServiceTest {
         SalesForecastConfig cfg = new SalesForecastConfig();
         cfg.setIsClosed(false);
         when(configRepository.findByMonth("202601")).thenReturn(Optional.of(cfg));
-        when(jdbcTemplate.queryForObject(anyString(), eq(Integer.class), eq(1L), eq("家樂福"))).thenReturn(1);
+        when(jdbcTemplate.queryForObject(anyString(), eq(Integer.class), eq(1L), eq("康達盛通"))).thenReturn(1);
         when(excelParserService.parse(any())).thenReturn(List.of(
                 new SalesForecastRow("C", "S", "BAD", "N", "A01", new BigDecimal("10"), "", 2)
         ));
         when(erpProductService.validateProduct("BAD")).thenReturn(false);
 
         ExcelParseException ex = assertThrows(ExcelParseException.class,
-                () -> service.upload(xlsxFile(), "202601", "家樂福", 1L, "sales"));
+                () -> service.upload(xlsxFile(), "202601", "康達盛通", 1L, "sales"));
         assertTrue(ex.getMessage().contains("BAD"));
     }
 
@@ -119,7 +121,7 @@ class GiftSalesForecastUploadServiceTest {
         SalesForecastConfig cfg = new SalesForecastConfig();
         cfg.setIsClosed(false);
         when(configRepository.findByMonth("202601")).thenReturn(Optional.of(cfg));
-        when(jdbcTemplate.queryForObject(anyString(), eq(Integer.class), eq(1L), eq("家樂福"))).thenReturn(1);
+        when(jdbcTemplate.queryForObject(anyString(), eq(Integer.class), eq(1L), eq("康達盛通"))).thenReturn(1);
         when(excelParserService.parse(any())).thenReturn(List.of(
                 new SalesForecastRow("uploaded-category", "uploaded-spec", "P1", "uploaded-name", "uploaded-wh", new BigDecimal("10"), "", 2)
         ));
@@ -132,7 +134,7 @@ class GiftSalesForecastUploadServiceTest {
         p.setWarehouseLocation("db-wh");
         when(erpProductService.findProduct("P1")).thenReturn(Optional.of(p));
 
-        service.upload(xlsxFile(), "202601", "家樂福", 1L, "sales");
+        service.upload(xlsxFile(), "202601", "康達盛通", 1L, "sales");
 
         @SuppressWarnings("unchecked")
         ArgumentCaptor<List<GiftSalesForecast>> captor = ArgumentCaptor.forClass(List.class);

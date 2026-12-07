@@ -1,5 +1,6 @@
 package com.sinker.app.service;
 
+import com.sinker.app.config.ChannelProperties;
 import com.sinker.app.dto.forecast.ReopenRequest;
 import com.sinker.app.entity.FormLogAction;
 import com.sinker.app.entity.SalesForecastConfig;
@@ -32,17 +33,20 @@ public class ReopenService {
     private final FormLogService formLogService;
     private final FormSummaryService formSummaryService;
     private final Clock clock;
+    private final ChannelProperties channelProperties;
 
     public ReopenService(SalesForecastConfigRepository configRepository,
                          SalesForecastReopenWindowRepository windowRepository,
                          FormLogService formLogService,
                          FormSummaryService formSummaryService,
-                         Clock clock) {
+                         Clock clock,
+                         ChannelProperties channelProperties) {
         this.configRepository = configRepository;
         this.windowRepository = windowRepository;
         this.formLogService = formLogService;
         this.formSummaryService = formSummaryService;
         this.clock = clock;
+        this.channelProperties = channelProperties;
     }
 
     /** 開放補登：任一通路不符規則則整批不建立 */
@@ -62,7 +66,7 @@ public class ReopenService {
         }
 
         List<String> channels = List.copyOf(new LinkedHashSet<>(request.getChannels()));
-        List<String> invalid = channels.stream().filter(ch -> !FormSummaryService.CHANNEL_ORDER.contains(ch)).toList();
+        List<String> invalid = channels.stream().filter(ch -> !channelProperties.isValid(ch)).toList();
         if (!invalid.isEmpty()) {
             throw new IllegalArgumentException("無效的通路：" + String.join("、", invalid));
         }

@@ -1,5 +1,7 @@
 package com.sinker.app.service;
 
+import com.sinker.app.config.TestChannels;
+
 import com.sinker.app.dto.forecast.UploadResponse;
 import com.sinker.app.dto.reference.ProductDTO;
 import com.sinker.app.entity.SalesForecastConfig;
@@ -45,12 +47,12 @@ class SalesForecastUploadServiceTest {
     private static final String ROLE_SALES = "sales";
     private static final String ROLE_ADMIN = "admin";
     private static final String MONTH = "202601";
-    private static final String CHANNEL = "家樂福";
+    private static final String CHANNEL = "康達盛通";
 
     @BeforeEach
     void setUp() {
         service = new SalesForecastUploadService(forecastRepository, configRepository,
-                excelParserService, erpProductService, jdbcTemplate, editGuard);
+                excelParserService, erpProductService, jdbcTemplate, editGuard, TestChannels.PROPS);
         when(erpProductService.findProduct(anyString())).thenAnswer(inv -> {
             String code = inv.getArgument(0);
             ProductDTO dto = new ProductDTO();

@@ -58,9 +58,9 @@ class ReopenFlowIntegrationTest {
         adminToken = tokenProvider.generateToken(adminId, "admin", "admin");
         // 業務角色（擁有 sales_forecast_config.view）
         salesToken = tokenProvider.generateToken(adminId, "admin", "sales");
-        // 業務視為擁有「家樂福」通路（edit-status 有通路歸屬檢查）
+        // 業務視為擁有「康達盛通」通路（edit-status 有通路歸屬檢查）
         jdbc.update("INSERT INTO sales_channels_users (user_id, channel) VALUES (?, ?) " +
-                "ON DUPLICATE KEY UPDATE channel = channel", adminId, "家樂福");
+                "ON DUPLICATE KEY UPDATE channel = channel", adminId, "康達盛通");
 
         jdbc.update("INSERT INTO sales_forecast_config (month, auto_close_at, is_closed, closed_at, created_at, updated_at) " +
                 "VALUES (?, '2098-11-01 00:00:00', true, NOW(), NOW(), NOW())", MONTH);
@@ -68,8 +68,8 @@ class ReopenFlowIntegrationTest {
 
         SalesForecast biz = new SalesForecast();
         biz.setMonth(MONTH);
-        biz.setChannel("家樂福");
-        biz.setVersion("2098/10/30 10:00:00(家樂福)");
+        biz.setChannel("康達盛通");
+        biz.setVersion("2098/10/30 10:00:00(康達盛通)");
         biz.setCategory("果凍");
         biz.setSpec("1000g");
         biz.setProductName("蒟蒻果凍");
@@ -89,7 +89,7 @@ class ReopenFlowIntegrationTest {
     @AfterEach
     void tearDown() {
         jdbc.update("DELETE FROM sales_channels_users WHERE user_id = (SELECT id FROM users WHERE username = 'admin') " +
-                "AND channel = '家樂福'");
+                "AND channel = '康達盛通'");
     }
 
     @Test
@@ -99,7 +99,7 @@ class ReopenFlowIntegrationTest {
 
         // 截止後未補登 → CLOSED
         mockMvc.perform(get("/api/sales-forecast/config/edit-status")
-                        .param("month", MONTH).param("channel", "家樂福")
+                        .param("month", MONTH).param("channel", "康達盛通")
                         .header("Authorization", "Bearer " + salesToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("CLOSED"));
@@ -107,12 +107,12 @@ class ReopenFlowIntegrationTest {
         mockMvc.perform(post("/api/sales-forecast/config/" + configId + "/reopen")
                         .header("Authorization", "Bearer " + adminToken)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"channels\":[\"家樂福\"],\"expiresAt\":\"" + expiresAt + "\",\"reason\":\"新品追加\"}"))
+                        .content("{\"channels\":[\"康達盛通\"],\"expiresAt\":\"" + expiresAt + "\",\"reason\":\"新品追加\"}"))
                 .andExpect(status().isCreated());
 
         // 開放補登後 → REOPENED
         mockMvc.perform(get("/api/sales-forecast/config/edit-status")
-                        .param("month", MONTH).param("channel", "家樂福")
+                        .param("month", MONTH).param("channel", "康達盛通")
                         .header("Authorization", "Bearer " + salesToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("REOPENED"));
@@ -121,30 +121,30 @@ class ReopenFlowIntegrationTest {
         mockMvc.perform(post("/api/sales-forecast/config/" + configId + "/reopen")
                         .header("Authorization", "Bearer " + adminToken)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"channels\":[\"家樂福\"],\"expiresAt\":\"" + expiresAt + "\",\"reason\":\"再一次\"}"))
+                        .content("{\"channels\":[\"康達盛通\"],\"expiresAt\":\"" + expiresAt + "\",\"reason\":\"再一次\"}"))
                 .andExpect(status().isBadRequest());
 
         SalesForecastConfig config = configRepository.findByMonth(MONTH).orElseThrow();
-        assertDoesNotThrow(() -> editGuard.assertBusinessEditable(config, "家樂福"));
+        assertDoesNotThrow(() -> editGuard.assertBusinessEditable(config, "康達盛通"));
         assertThrows(AccessDeniedException.class, () -> editGuard.assertBusinessEditable(config, "愛買"));
 
         mockMvc.perform(get("/api/sales-forecast/config/" + configId + "/detail")
                         .header("Authorization", "Bearer " + adminToken))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.channels[?(@.channel=='家樂福')].activeWindow.reason").value("新品追加"));
+                .andExpect(jsonPath("$.channels[?(@.channel=='康達盛通')].activeWindow.reason").value("新品追加"));
 
         // 模擬業務補登：業務層數量改為 99
-        jdbc.update("UPDATE sales_forecast SET quantity = 99 WHERE month = ? AND channel = '家樂福' " +
+        jdbc.update("UPDATE sales_forecast SET quantity = 99 WHERE month = ? AND channel = '康達盛通' " +
                 "AND version NOT LIKE 'form_v%'", MONTH);
 
         Integer windowId = jdbc.queryForObject(
-                "SELECT id FROM sales_forecast_reopen_window WHERE month = ? AND channel = '家樂福'", Integer.class, MONTH);
+                "SELECT id FROM sales_forecast_reopen_window WHERE month = ? AND channel = '康達盛通'", Integer.class, MONTH);
         mockMvc.perform(post("/api/sales-forecast/config/" + configId + "/reopen/" + windowId + "/end")
                         .header("Authorization", "Bearer " + adminToken))
                 .andExpect(status().isOk());
 
         BigDecimal merged = jdbc.queryForObject(
-                "SELECT quantity FROM sales_forecast WHERE month = ? AND channel = '家樂福' " +
+                "SELECT quantity FROM sales_forecast WHERE month = ? AND channel = '康達盛通' " +
                         "AND version = 'form_v2' AND product_code = 'P1'", BigDecimal.class, MONTH);
         assertEquals(0, new BigDecimal("99").compareTo(merged));
         assertEquals("form_v2", jdbc.queryForObject(
@@ -153,7 +153,7 @@ class ReopenFlowIntegrationTest {
                 "SELECT COUNT(*) FROM sales_forecast_form_log WHERE month = ? AND action = 'REOPEN'", Integer.class, MONTH));
         assertEquals(1, jdbc.queryForObject(
                 "SELECT COUNT(*) FROM sales_forecast_form_log WHERE month = ? AND action = 'REOPEN_END'", Integer.class, MONTH));
-        assertThrows(AccessDeniedException.class, () -> editGuard.assertBusinessEditable(config, "家樂福"));
+        assertThrows(AccessDeniedException.class, () -> editGuard.assertBusinessEditable(config, "康達盛通"));
 
         mockMvc.perform(get("/api/sales-forecast/config/" + configId + "/logs")
                         .header("Authorization", "Bearer " + adminToken))
@@ -167,7 +167,7 @@ class ReopenFlowIntegrationTest {
         mockMvc.perform(post("/api/sales-forecast/config/" + configId + "/reopen")
                         .header("Authorization", "Bearer " + noPermToken)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"channels\":[\"家樂福\"],\"expiresAt\":\"2098-11-02T10:00\",\"reason\":\"x\"}"))
+                        .content("{\"channels\":[\"康達盛通\"],\"expiresAt\":\"2098-11-02T10:00\",\"reason\":\"x\"}"))
                 .andExpect(status().isForbidden());
     }
 
@@ -207,18 +207,18 @@ class ReopenFlowIntegrationTest {
     void businessQueries_excludePlannerFormVersion() throws Exception {
         // setUp 已建立 form_v1（生管版本）與一筆業務版本
         mockMvc.perform(get("/api/sales-forecast/versions")
-                        .param("month", MONTH).param("channel", "家樂福")
+                        .param("month", MONTH).param("channel", "康達盛通")
                         .header("Authorization", "Bearer " + salesToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.length()").value(1))
                 .andExpect(jsonPath("$[?(@.version=='form_v1')]").isEmpty());
 
         mockMvc.perform(get("/api/sales-forecast")
-                        .param("month", MONTH).param("channel", "家樂福")
+                        .param("month", MONTH).param("channel", "康達盛通")
                         .header("Authorization", "Bearer " + salesToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.length()").value(1))
-                .andExpect(jsonPath("$[0].version").value("2098/10/30 10:00:00(家樂福)"));
+                .andExpect(jsonPath("$[0].version").value("2098/10/30 10:00:00(康達盛通)"));
     }
 
     @Test
@@ -228,11 +228,11 @@ class ReopenFlowIntegrationTest {
         mockMvc.perform(post("/api/sales-forecast/config/" + configId + "/reopen")
                         .header("Authorization", "Bearer " + adminToken)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"channels\":[\"家樂福\"],\"expiresAt\":\"" + expiresAt + "\",\"reason\":\"新品追加\"}"))
+                        .content("{\"channels\":[\"康達盛通\"],\"expiresAt\":\"" + expiresAt + "\",\"reason\":\"新品追加\"}"))
                 .andExpect(status().isCreated());
 
         Integer plannerRowId = jdbc.queryForObject(
-                "SELECT id FROM sales_forecast WHERE month = ? AND channel = '家樂福' AND version = 'form_v1' LIMIT 1",
+                "SELECT id FROM sales_forecast WHERE month = ? AND channel = '康達盛通' AND version = 'form_v1' LIMIT 1",
                 Integer.class, MONTH);
 
         mockMvc.perform(put("/api/sales-forecast/" + plannerRowId)

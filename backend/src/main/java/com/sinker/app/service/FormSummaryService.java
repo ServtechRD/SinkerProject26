@@ -1,5 +1,6 @@
 package com.sinker.app.service;
 
+import com.sinker.app.config.ChannelProperties;
 import com.sinker.app.dto.forecast.*;
 import com.sinker.app.entity.FormLogAction;
 import com.sinker.app.entity.GiftSalesForecast;
@@ -39,29 +40,28 @@ import java.util.TreeMap;
 public class FormSummaryService {
 
     private static final Logger log = LoggerFactory.getLogger(FormSummaryService.class);
-    public static final List<String> CHANNEL_ORDER = List.of(
-            "PX + 大全聯", "家樂福", "愛買", "7-11", "全家", "Ok+萊爾富",
-            "好市多", "楓康", "美聯社", "康是美", "電商", "市面經銷");
-
     private final SalesForecastRepository forecastRepository;
     private final SalesForecastVersionReasonRepository versionReasonRepository;
     private final SalesForecastConfigRepository configRepository;
     private final SalesForecastFormVersionRepository formVersionRepository;
     private final GiftSalesForecastRepository giftForecastRepository;
     private final FormLogService formLogService;
+    private final List<String> channelOrder;
 
     public FormSummaryService(SalesForecastRepository forecastRepository,
                               SalesForecastVersionReasonRepository versionReasonRepository,
                               SalesForecastConfigRepository configRepository,
                               SalesForecastFormVersionRepository formVersionRepository,
                               GiftSalesForecastRepository giftForecastRepository,
-                              FormLogService formLogService) {
+                              FormLogService formLogService,
+                              ChannelProperties channelProperties) {
         this.forecastRepository = forecastRepository;
         this.versionReasonRepository = versionReasonRepository;
         this.configRepository = configRepository;
         this.formVersionRepository = formVersionRepository;
         this.giftForecastRepository = giftForecastRepository;
         this.formLogService = formLogService;
+        this.channelOrder = channelProperties.channels();
     }
 
     /**
@@ -131,8 +131,8 @@ public class FormSummaryService {
         }
 
         List<SalesForecast> currentRows = forecastRepository.findByMonthAndFormVersionNoOrderByChannelCategorySpecProductCode(month, versionNo);
-        Map<String, BigDecimal>[] qtyByChannel = new Map[CHANNEL_ORDER.size()];
-        for (int i = 0; i < CHANNEL_ORDER.size(); i++) {
+        Map<String, BigDecimal>[] qtyByChannel = new Map[channelOrder.size()];
+        for (int i = 0; i < channelOrder.size(); i++) {
             qtyByChannel[i] = new LinkedHashMap<>();
         }
         Map<String, FormSummaryRowDTO> keyToRow = new TreeMap<>();
@@ -141,20 +141,20 @@ public class FormSummaryService {
             String pk = productKey(r);
             keyToRow.putIfAbsent(pk, rowFrom(r));
             collectRemark(remarksByKey, pk, r.getChannel(), r.getRemark());
-            int chIdx = CHANNEL_ORDER.indexOf(r.getChannel());
+            int chIdx = channelOrder.indexOf(r.getChannel());
             if (chIdx >= 0) qtyByChannel[chIdx].put(pk, r.getQuantity());
         }
 
         Map<String, BigDecimal>[] prevQtyByChannel = null;
         if (prevVersionNo != null) {
             List<SalesForecast> prevRows = forecastRepository.findByMonthAndFormVersionNoOrderByChannelCategorySpecProductCode(month, prevVersionNo);
-            prevQtyByChannel = new Map[CHANNEL_ORDER.size()];
-            for (int i = 0; i < CHANNEL_ORDER.size(); i++) {
+            prevQtyByChannel = new Map[channelOrder.size()];
+            for (int i = 0; i < channelOrder.size(); i++) {
                 prevQtyByChannel[i] = new LinkedHashMap<>();
             }
             for (SalesForecast r : prevRows) {
                 String pk = productKey(r);
-                int chIdx = CHANNEL_ORDER.indexOf(r.getChannel());
+                int chIdx = channelOrder.indexOf(r.getChannel());
                 if (chIdx >= 0) prevQtyByChannel[chIdx].put(pk, r.getQuantity());
             }
         }
@@ -166,12 +166,12 @@ public class FormSummaryService {
 
         Map<String, BigDecimal>[] giftQtyByChannel = null;
         if (!isAggregatedVersion) {
-            giftQtyByChannel = new Map[CHANNEL_ORDER.size()];
-            for (int i = 0; i < CHANNEL_ORDER.size(); i++) {
+            giftQtyByChannel = new Map[channelOrder.size()];
+            for (int i = 0; i < channelOrder.size(); i++) {
                 giftQtyByChannel[i] = new LinkedHashMap<>();
             }
-            for (int chIdx = 0; chIdx < CHANNEL_ORDER.size(); chIdx++) {
-                String channel = CHANNEL_ORDER.get(chIdx);
+            for (int chIdx = 0; chIdx < channelOrder.size(); chIdx++) {
+                String channel = channelOrder.get(chIdx);
                 List<GiftSalesForecast> giftRows = giftForecastRepository.findLatestByMonthAndChannel(month, channel);
                 for (GiftSalesForecast g : giftRows) {
                     String pk = productKeyGift(g);
@@ -187,7 +187,7 @@ public class FormSummaryService {
             String pk = e.getKey();
             FormSummaryRowDTO row = e.getValue();
             List<ChannelCellDTO> cells = new ArrayList<>();
-            for (int i = 0; i < CHANNEL_ORDER.size(); i++) {
+            for (int i = 0; i < channelOrder.size(); i++) {
                 BigDecimal prev = prevQtyByChannel != null ? prevQtyByChannel[i].getOrDefault(pk, BigDecimal.ZERO) : BigDecimal.ZERO;
                 BigDecimal curr = qtyByChannel[i].getOrDefault(pk, BigDecimal.ZERO);
                 BigDecimal salesCurr = curr;
@@ -221,7 +221,7 @@ public class FormSummaryService {
 
         FormSummaryResponse resp = new FormSummaryResponse();
         resp.setChannelVersions(List.of());
-        resp.setChannelOrder(new ArrayList<>(CHANNEL_ORDER));
+        resp.setChannelOrder(new ArrayList<>(channelOrder));
         resp.setRows(rows);
         resp.setVersionNo(versionNo);
         resp.setVersionRemark(versionRemark);
@@ -258,12 +258,12 @@ public class FormSummaryService {
 
         Map<String, FormSummaryRowDTO> keyToRow = new TreeMap<>();
         Map<String, Map<String, String>> remarksByKey = new LinkedHashMap<>();
-        Map<String, BigDecimal>[] qtyByChannel = new Map[CHANNEL_ORDER.size()];
-        for (int i = 0; i < CHANNEL_ORDER.size(); i++) {
+        Map<String, BigDecimal>[] qtyByChannel = new Map[channelOrder.size()];
+        for (int i = 0; i < channelOrder.size(); i++) {
             qtyByChannel[i] = new LinkedHashMap<>();
         }
-        for (int chIdx = 0; chIdx < CHANNEL_ORDER.size(); chIdx++) {
-            String channel = CHANNEL_ORDER.get(chIdx);
+        for (int chIdx = 0; chIdx < channelOrder.size(); chIdx++) {
+            String channel = channelOrder.get(chIdx);
             List<String> versions = forecastRepository.findDistinctVersionsByMonthAndChannel(month, channel);
             if (!versions.isEmpty()) {
                 String latest = versions.get(0);
@@ -296,8 +296,8 @@ public class FormSummaryService {
                                      boolean isModified, LocalDateTime now) {
         String versionLabel = "form_v" + versionNo;
         int inserted = 0;
-        for (int chIdx = 0; chIdx < CHANNEL_ORDER.size(); chIdx++) {
-            String channel = CHANNEL_ORDER.get(chIdx);
+        for (int chIdx = 0; chIdx < channelOrder.size(); chIdx++) {
+            String channel = channelOrder.get(chIdx);
             for (Map.Entry<String, FormSummaryRowDTO> e : keyToRow.entrySet()) {
                 String pk = e.getKey();
                 FormSummaryRowDTO row = e.getValue();
@@ -361,8 +361,8 @@ public class FormSummaryService {
             }
             remarksByRow.add(byChannel);
         }
-        for (int chIdx = 0; chIdx < CHANNEL_ORDER.size(); chIdx++) {
-            String channel = CHANNEL_ORDER.get(chIdx);
+        for (int chIdx = 0; chIdx < channelOrder.size(); chIdx++) {
+            String channel = channelOrder.get(chIdx);
             for (int rowIdx = 0; rowIdx < rows.size(); rowIdx++) {
                 SaveFormSummaryVersionRequest.FormSummaryRowEditDTO row = rows.get(rowIdx);
                 BigDecimal qty = BigDecimal.ZERO;
@@ -423,7 +423,7 @@ public class FormSummaryService {
         Map<String, FormSummaryRowDTO> keyToRow = new TreeMap<>();
         Map<String, Map<String, String>> remarksByKey = new LinkedHashMap<>();
         List<Map<String, BigDecimal>> qtyByChannel = new ArrayList<>();
-        for (String channel : CHANNEL_ORDER) {
+        for (String channel : channelOrder) {
             Map<String, BigDecimal> qty = new LinkedHashMap<>();
             if (channels.contains(channel)) {
                 collectBusinessLatest(month, channel, keyToRow, remarksByKey, qty);
@@ -491,7 +491,7 @@ public class FormSummaryService {
         Map<String, FormSummaryRowDTO> keyToRow = new TreeMap<>();
         Map<String, Map<String, String>> remarksByKey = new LinkedHashMap<>();
 
-        for (String channel : CHANNEL_ORDER) {
+        for (String channel : channelOrder) {
             List<String> versions = forecastRepository.findDistinctVersionsByMonthAndChannel(month, channel);
             String latestVer = versions.isEmpty() ? null : versions.get(0);
             String previousVer = versions.size() > 1 ? versions.get(1) : latestVer;
@@ -530,7 +530,7 @@ public class FormSummaryService {
 
         // 禮品銷售預估：各通路最新版數量（與銷售同通路加總呈現）
         Map<String, Map<String, BigDecimal>> giftLatestQty = new LinkedHashMap<>();
-        for (String channel : CHANNEL_ORDER) {
+        for (String channel : channelOrder) {
             Map<String, BigDecimal> qtyMap = new LinkedHashMap<>();
             List<GiftSalesForecast> giftRows = giftForecastRepository.findLatestByMonthAndChannel(month, channel);
             for (GiftSalesForecast g : giftRows) {
@@ -546,7 +546,7 @@ public class FormSummaryService {
             String pk = e.getKey();
             FormSummaryRowDTO row = e.getValue();
             List<ChannelCellDTO> cells = new ArrayList<>();
-            for (String ch : CHANNEL_ORDER) {
+            for (String ch : channelOrder) {
                 BigDecimal prev = channelPreviousQty.get(ch).getOrDefault(pk, BigDecimal.ZERO);
                 BigDecimal salesCurr = channelLatestQty.get(ch).getOrDefault(pk, BigDecimal.ZERO);
                 BigDecimal giftCurr = giftLatestQty.get(ch).getOrDefault(pk, BigDecimal.ZERO);
@@ -574,7 +574,7 @@ public class FormSummaryService {
 
         FormSummaryResponse resp = new FormSummaryResponse();
         resp.setChannelVersions(channelVersions);
-        resp.setChannelOrder(new ArrayList<>(CHANNEL_ORDER));
+        resp.setChannelOrder(new ArrayList<>(channelOrder));
         resp.setRows(rows);
         return resp;
     }
@@ -602,10 +602,10 @@ public class FormSummaryService {
                 .merge(channel, text.trim(), (a, b) -> a.equals(b) ? a : a + "；" + b);
     }
 
-    private static List<ChannelRemarkDTO> toRemarkList(Map<String, String> byChannel, String month) {
+    private List<ChannelRemarkDTO> toRemarkList(Map<String, String> byChannel, String month) {
         List<ChannelRemarkDTO> list = new ArrayList<>();
         if (byChannel == null) return list;
-        for (String ch : CHANNEL_ORDER) {
+        for (String ch : channelOrder) {
             String text = byChannel.get(ch);
             if (text != null) list.add(new ChannelRemarkDTO(ch, month, text));
         }

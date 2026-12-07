@@ -1,5 +1,7 @@
 package com.sinker.app.service;
 
+import com.sinker.app.config.TestChannels;
+
 import com.sinker.app.dto.forecast.EditStatusResponse;
 import com.sinker.app.dto.forecast.FormDetailResponse;
 import com.sinker.app.entity.FormLogAction;
@@ -46,7 +48,7 @@ class ForecastFormDetailServiceTest {
     @BeforeEach
     void setUp() {
         service = new ForecastFormDetailService(configRepository, forecastRepository, giftForecastRepository,
-                formLogRepository, formLogService, formSummaryService, editGuard);
+                formLogRepository, formLogService, formSummaryService, editGuard, TestChannels.PROPS);
     }
 
     private static SalesForecastConfig config(boolean closed) {
@@ -71,12 +73,12 @@ class ForecastFormDetailServiceTest {
         when(configRepository.findById(7)).thenReturn(Optional.of(config(true)));
         LocalDateTime t1 = LocalDateTime.of(2026, 12, 8, 9, 40);
         LocalDateTime t2 = LocalDateTime.of(2026, 12, 9, 3, 2);
-        when(forecastRepository.findLastUploadAtByChannel("202612")).thenReturn(List.<Object[]>of(new Object[]{"家樂福", t1}));
+        when(forecastRepository.findLastUploadAtByChannel("202612")).thenReturn(List.<Object[]>of(new Object[]{"康達盛通", t1}));
         when(giftForecastRepository.findLastUploadAtByChannel("202612")).thenReturn(List.<Object[]>of(new Object[]{"愛買", t2}));
         when(editGuard.activeWindow(anyString(), anyString())).thenReturn(Optional.empty());
-        when(editGuard.activeWindow("202612", "家樂福")).thenReturn(Optional.of(window()));
+        when(editGuard.activeWindow("202612", "康達盛通")).thenReturn(Optional.of(window()));
         when(formSummaryService.countCorrections(anyString(), anyString())).thenReturn(0);
-        when(formSummaryService.countCorrections("202612", "家樂福")).thenReturn(2);
+        when(formSummaryService.countCorrections("202612", "康達盛通")).thenReturn(2);
         SalesForecastFormLog closeLog = new SalesForecastFormLog();
         closeLog.setAction(FormLogAction.MANUAL_CLOSE);
         when(formLogRepository.findFirstByMonthAndActionInOrderByCreatedAtDescIdDesc(eq("202612"), anyCollection()))
@@ -85,13 +87,13 @@ class ForecastFormDetailServiceTest {
         FormDetailResponse d = service.getFormDetail(7);
 
         assertEquals("MANUAL", d.closeType());
-        assertEquals(FormSummaryService.CHANNEL_ORDER.size(), d.channels().size());
-        FormDetailResponse.ChannelStatus carrefour = d.channels().get(FormSummaryService.CHANNEL_ORDER.indexOf("家樂福"));
+        assertEquals(TestChannels.NAMES.size(), d.channels().size());
+        FormDetailResponse.ChannelStatus carrefour = d.channels().get(TestChannels.NAMES.indexOf("康達盛通"));
         assertEquals(t1, carrefour.salesLastUploadAt());
         assertNull(carrefour.giftLastUploadAt());
         assertEquals(3, carrefour.activeWindow().id());
         assertEquals(2, carrefour.correctionCount());
-        FormDetailResponse.ChannelStatus aimai = d.channels().get(FormSummaryService.CHANNEL_ORDER.indexOf("愛買"));
+        FormDetailResponse.ChannelStatus aimai = d.channels().get(TestChannels.NAMES.indexOf("愛買"));
         assertEquals(t2, aimai.giftLastUploadAt());
         assertNull(aimai.activeWindow());
     }
@@ -106,11 +108,11 @@ class ForecastFormDetailServiceTest {
     void getEditStatus_closed_returnsPlannerQuantities() {
         SalesForecastConfig c = config(true);
         when(configRepository.findByMonth("202612")).thenReturn(Optional.of(c));
-        when(editGuard.status(c, "家樂福")).thenReturn(ForecastEditGuard.Status.CLOSED);
-        when(editGuard.activeWindow("202612", "家樂福")).thenReturn(Optional.empty());
-        when(formSummaryService.latestPlannerQuantities("202612", "家樂福")).thenReturn(Map.of("P1", new BigDecimal("150")));
+        when(editGuard.status(c, "康達盛通")).thenReturn(ForecastEditGuard.Status.CLOSED);
+        when(editGuard.activeWindow("202612", "康達盛通")).thenReturn(Optional.empty());
+        when(formSummaryService.latestPlannerQuantities("202612", "康達盛通")).thenReturn(Map.of("P1", new BigDecimal("150")));
 
-        EditStatusResponse r = service.getEditStatus("202612", "家樂福");
+        EditStatusResponse r = service.getEditStatus("202612", "康達盛通");
 
         assertEquals("CLOSED", r.status());
         assertEquals(c.getAutoCloseAt(), r.autoCloseAt());
@@ -122,10 +124,10 @@ class ForecastFormDetailServiceTest {
     void getEditStatus_reopened_includesWindow() {
         SalesForecastConfig c = config(true);
         when(configRepository.findByMonth("202612")).thenReturn(Optional.of(c));
-        when(editGuard.status(c, "家樂福")).thenReturn(ForecastEditGuard.Status.REOPENED);
-        when(editGuard.activeWindow("202612", "家樂福")).thenReturn(Optional.of(window()));
+        when(editGuard.status(c, "康達盛通")).thenReturn(ForecastEditGuard.Status.REOPENED);
+        when(editGuard.activeWindow("202612", "康達盛通")).thenReturn(Optional.of(window()));
 
-        EditStatusResponse r = service.getEditStatus("202612", "家樂福");
+        EditStatusResponse r = service.getEditStatus("202612", "康達盛通");
 
         assertEquals("REOPENED", r.status());
         assertEquals(LocalDateTime.of(2026, 12, 12, 18, 0), r.reopenExpiresAt());
@@ -136,9 +138,9 @@ class ForecastFormDetailServiceTest {
     void getEditStatus_open_noPlannerQuantities() {
         SalesForecastConfig c = config(false);
         when(configRepository.findByMonth("202612")).thenReturn(Optional.of(c));
-        when(editGuard.status(c, "家樂福")).thenReturn(ForecastEditGuard.Status.OPEN);
+        when(editGuard.status(c, "康達盛通")).thenReturn(ForecastEditGuard.Status.OPEN);
 
-        EditStatusResponse r = service.getEditStatus("202612", "家樂福");
+        EditStatusResponse r = service.getEditStatus("202612", "康達盛通");
 
         assertEquals("OPEN", r.status());
         assertNull(r.plannerQuantities());

@@ -58,8 +58,8 @@ class InventoryIntegrationControllerIntegrationTest {
 
         // Insert test forecast data with all 12 channels
         String version = "v20260101120000";
-        String[] channels = {"PX + 大全聯", "家樂福", "愛買", "7-11", "全家", "Ok+萊爾富",
-                "好市多", "楓康", "美聯社", "康是美", "電商", "市面經銷"};
+        String[] channels = {"全聯", "康達盛通", "愛買", "7-11", "全家", "萊爾富",
+                "好市多", "楓康", "美廉社", "康是美", "電商", "經銷"};
 
         for (String channel : channels) {
             jdbc.update("INSERT INTO sales_forecast (month, channel, category, spec, product_code, product_name, " +
@@ -225,12 +225,12 @@ class InventoryIntegrationControllerIntegrationTest {
         jdbc.update("INSERT INTO sales_forecast (month, channel, category, spec, product_code, product_name, " +
                         "warehouse_location, quantity, version, is_modified, created_at, updated_at) " +
                         "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, FALSE, NOW(), NOW())",
-                NORMALIZED_MONTH, "PX + 大全聯", "Category C", "Spec C", "PROD003", "Product 3", "WH-C", 100.00, version);
+                NORMALIZED_MONTH, "全聯", "Category C", "Spec C", "PROD003", "Product 3", "WH-C", 100.00, version);
 
         jdbc.update("INSERT INTO sales_forecast (month, channel, category, spec, product_code, product_name, " +
                         "warehouse_location, quantity, version, is_modified, created_at, updated_at) " +
                         "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, FALSE, NOW(), NOW())",
-                NORMALIZED_MONTH, "家樂福", "Category C", "Spec C", "PROD003", "Product 3", "WH-C", 200.00, version);
+                NORMALIZED_MONTH, "康達盛通", "Category C", "Spec C", "PROD003", "Product 3", "WH-C", 200.00, version);
 
         mockMvc.perform(get("/api/inventory-integration")
                         .header("Authorization", "Bearer " + tokenWithPermission)

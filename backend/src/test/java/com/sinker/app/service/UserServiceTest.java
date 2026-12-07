@@ -1,5 +1,7 @@
 package com.sinker.app.service;
 
+import com.sinker.app.config.TestChannels;
+
 import com.sinker.app.dto.user.*;
 import com.sinker.app.entity.Role;
 import com.sinker.app.entity.User;
@@ -52,7 +54,7 @@ class UserServiceTest {
     @BeforeEach
     void setUp() {
         passwordEncoder = new BCryptPasswordEncoder(10);
-        userService = new UserService(userRepository, roleRepository, passwordEncoder, jdbcTemplate);
+        userService = new UserService(userRepository, roleRepository, passwordEncoder, jdbcTemplate, TestChannels.PROPS);
         when(jdbcTemplate.query(anyString(), any(org.springframework.jdbc.core.RowMapper.class), anyLong()))
                 .thenReturn(List.of());
         lenient().when(jdbcTemplate.update(anyString(), anyLong())).thenReturn(1);
@@ -204,7 +206,7 @@ class UserServiceTest {
         request.setEmail("sales@sinker.local");
         request.setPassword("password123");
         request.setRoleId(2L);
-        request.setChannels(List.of("PX + 大全聯", "家樂福"));
+        request.setChannels(List.of("全聯", "康達盛通"));
 
         UserDTO result = userService.createUser(request, 1L);
         assertEquals(11L, result.getId());

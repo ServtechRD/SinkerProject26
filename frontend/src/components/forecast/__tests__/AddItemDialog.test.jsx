@@ -146,6 +146,7 @@ describe('AddItemDialog', () => {
         productName: '測試產品',
         warehouseLocation: 'A1',
         quantity: 100,
+        remark: '',
       })
     })
 
@@ -186,11 +187,36 @@ describe('AddItemDialog', () => {
         productName: '測試產品',
         warehouseLocation: 'A1',
         quantity: 100,
+        remark: '',
       })
     })
 
     await waitFor(() => {
       expect(onSuccess).toHaveBeenCalled()
+    })
+  })
+
+  it('備註欄有 200 字上限，送出 payload 含 remark', async () => {
+    createForecastItem.mockResolvedValue({ id: 1 })
+    renderDialog({ onSuccess: vi.fn() })
+
+    const productCodeInput = screen.getByLabelText(/品號/)
+    await userEvent.clear(productCodeInput)
+    await userEvent.type(productCodeInput, 'P001')
+    await waitFor(() => {
+      expect(screen.getByRole('listitem')).toBeInTheDocument()
+    })
+    await userEvent.click(screen.getByRole('listitem'))
+
+    const remarkInput = screen.getByLabelText(/備註/)
+    expect(remarkInput).toHaveAttribute('maxLength', '200')
+    await userEvent.type(remarkInput, '9/30前需生產完成')
+    await userEvent.click(screen.getByText('儲存'))
+
+    await waitFor(() => {
+      expect(createForecastItem).toHaveBeenCalledWith(
+        expect.objectContaining({ remark: '9/30前需生產完成' })
+      )
     })
   })
 

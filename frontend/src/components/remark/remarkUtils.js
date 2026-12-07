@@ -3,6 +3,14 @@ export function remarkLabel(r) {
   return `[${r.channel}/${Number(String(r.month ?? '').slice(4))}月]`
 }
 
+/** 備註填寫人與日期，如「王小明 12/08」；at 為 ISO 字串 */
+export function remarkMeta(r) {
+  const author = r.author ?? ''
+  if (!r.at) return author
+  const d = String(r.at).slice(5, 10).replace('-', '/')
+  return author ? `${author} ${d}` : d
+}
+
 /** 多則備註串成匯出用文字（每則一行），無備註回 '-' */
 export function remarksToText(remarks) {
   const lines = (remarks ?? [])

@@ -8,8 +8,8 @@ import {
 import { useAuth } from '../../contexts/AuthContext'
 import { useToast } from '../../components/Toast'
 import ConfirmDialog from '../../components/ConfirmDialog'
-import RemarkListModal from './RemarkListModal'
-import { remarksToText, downloadCsv } from './remarkUtils'
+import RemarkListModal from '../../components/remark/RemarkListModal'
+import { remarksToText, downloadCsv } from '../../components/remark/remarkUtils'
 import './ForecastList.css'
 
 const PAGE_SIZE_OPTIONS = [10, 20, 50]

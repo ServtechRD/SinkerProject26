@@ -13,6 +13,7 @@ export default function AddItemDialog({ open, month, channel, onClose, onSuccess
     productName: '',
     warehouseLocation: '',
     quantity: 0,
+    remark: '',
   })
   const [errors, setErrors] = useState({})
   const [submitting, setSubmitting] = useState(false)
@@ -37,6 +38,7 @@ export default function AddItemDialog({ open, month, channel, onClose, onSuccess
         productName: '',
         warehouseLocation: '',
         quantity: 0,
+        remark: '',
       })
       setErrors({})
       setProductFilter('')
@@ -94,6 +96,7 @@ export default function AddItemDialog({ open, month, channel, onClose, onSuccess
         productName: formData.productName,
         warehouseLocation: formData.warehouseLocation || null,
         quantity: Number(formData.quantity),
+        remark: formData.remark,
       }
       const createItem = createItemApi || createForecastItem
       const created = await createItem(payload)
@@ -303,6 +306,20 @@ export default function AddItemDialog({ open, month, channel, onClose, onSuccess
                 {errors.quantity}
               </span>
             )}
+          </div>
+
+          <div className="form-field">
+            <label htmlFor="add-item-remark">備註（選填，200 字內）</label>
+            <textarea
+              id="add-item-remark"
+              className="form-input"
+              rows={2}
+              maxLength={200}
+              value={formData.remark}
+              onChange={(e) => handleChange('remark', e.target.value)}
+              disabled={submitting}
+            />
+            <div className="form-hint">{formData.remark.length} / 200</div>
           </div>
 
           <div className="dialog-actions">

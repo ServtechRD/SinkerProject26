@@ -69,7 +69,7 @@ class ForecastIntegrationControllerIntegrationTest {
         jdbc.update("INSERT INTO sales_forecast (month, channel, product_code, product_name, category, spec, warehouse_location, quantity, version) " +
                 "VALUES (?, '愛買', 'P001', '可口可樂', '01飲料類', '600ml*24入', 'A01', 50.00, ?)", TEST_MONTH, VERSION_1);
         jdbc.update("INSERT INTO sales_forecast (month, channel, product_code, product_name, category, spec, warehouse_location, quantity, version) " +
-                "VALUES (?, '711', 'P001', '可口可樂', '01飲料類', '600ml*24入', 'A01', 75.00, ?)", TEST_MONTH, VERSION_1);
+                "VALUES (?, '7-11', 'P001', '可口可樂', '01飲料類', '600ml*24入', 'A01', 75.00, ?)", TEST_MONTH, VERSION_1);
 
         // Insert version 2 with updated quantities
         jdbc.update("INSERT INTO sales_forecast (month, channel, product_code, product_name, category, spec, warehouse_location, quantity, version) " +
@@ -77,7 +77,7 @@ class ForecastIntegrationControllerIntegrationTest {
         jdbc.update("INSERT INTO sales_forecast (month, channel, product_code, product_name, category, spec, warehouse_location, quantity, version) " +
                 "VALUES (?, '愛買', 'P001', '可口可樂', '01飲料類', '600ml*24入', 'A01', 60.00, ?)", TEST_MONTH, VERSION_2);
         jdbc.update("INSERT INTO sales_forecast (month, channel, product_code, product_name, category, spec, warehouse_location, quantity, version) " +
-                "VALUES (?, '711', 'P001', '可口可樂', '01飲料類', '600ml*24入', 'A01', 80.00, ?)", TEST_MONTH, VERSION_2);
+                "VALUES (?, '7-11', 'P001', '可口可樂', '01飲料類', '600ml*24入', 'A01', 80.00, ?)", TEST_MONTH, VERSION_2);
 
         mockMvc.perform(get("/api/sales-forecast/integration")
                         .param("month", TEST_MONTH)
@@ -88,9 +88,9 @@ class ForecastIntegrationControllerIntegrationTest {
                 .andExpect(jsonPath("$[0].productCode", is("P001")))
                 .andExpect(jsonPath("$[0].productName", is("可口可樂")))
                 .andExpect(jsonPath("$[0].category", is("01飲料類")))
-                .andExpect(jsonPath("$[0].qtyCarrefour", is(120.0)))
-                .andExpect(jsonPath("$[0].qtyAimall", is(60.0)))
-                .andExpect(jsonPath("$[0].qty711", is(80.0)))
+                .andExpect(jsonPath("$[0].channelQuantities['康達盛通']", is(120.0)))
+                .andExpect(jsonPath("$[0].channelQuantities['愛買']", is(60.0)))
+                .andExpect(jsonPath("$[0].channelQuantities['7-11']", is(80.0)))
                 .andExpect(jsonPath("$[0].originalSubtotal", is(260.0)))
                 .andExpect(jsonPath("$[0].difference", is(35.0)))
                 .andExpect(jsonPath("$[0].remarks", is("數量增加")));

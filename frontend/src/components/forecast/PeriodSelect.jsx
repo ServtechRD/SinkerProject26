@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState } from 'react'
 
 /**
  * 預估期間關鍵字選單：input + datalist（原生依 label 包含關鍵字過濾）。
@@ -6,12 +6,15 @@ import { useState, useEffect } from 'react'
  */
 export default function PeriodSelect({ options, value, onChange, id = 'period-select' }) {
   const [text, setText] = useState(value?.label ?? '')
+  const [syncedLabel, setSyncedLabel] = useState(value?.label)
   const listId = `${id}-list`
 
   // value 變成另一個有值選項時同步輸入文字；value 為 null（打字中間態）不動，避免清掉使用者輸入
-  useEffect(() => {
-    if (value?.label) setText(value.label)
-  }, [value?.label])
+  // 在 render 期間依前值調整 state，避免 effect 內 setState 造成連鎖重繪
+  if (value?.label && value.label !== syncedLabel) {
+    setSyncedLabel(value.label)
+    setText(value.label)
+  }
 
   function handleChange(e) {
     const t = e.target.value

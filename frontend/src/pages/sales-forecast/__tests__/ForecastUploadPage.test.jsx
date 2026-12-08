@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { render, screen, waitFor, within, fireEvent } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import AuthContext from '../../../contexts/AuthContext'
@@ -29,7 +29,12 @@ vi.mock('../../../api/forecast', () => ({
   getVersionDiff: vi.fn(),
 }))
 
+vi.mock('../../../api/forecastPeriod', () => ({
+  listPeriodOptions: vi.fn(),
+}))
+
 import { listConfigs, getEditStatus } from '../../../api/forecastConfig'
+import { listPeriodOptions } from '../../../api/forecastPeriod'
 import {
   uploadForecast,
   downloadTemplate,
@@ -62,9 +67,31 @@ const mockConfigs = [
   },
 ]
 
+// 預估期間選單的單月 / 檔期選項（label 格式與後端一致）
+const monthOption = (m) => ({
+  ref: `M:${m}`,
+  label: `${m.slice(0, 4)}-${m.slice(4)}（單月）`,
+  kind: 'MONTH',
+  months: [m],
+})
+const periodOption = {
+  ref: 'P:5',
+  label: '[檔期] 2027 CNY（2026/11–2027/02）',
+  kind: 'PERIOD',
+  months: ['202611', '202612', '202701', '202702'],
+}
+const mockPeriodOptions = [monthOption('202602'), monthOption('202601'), monthOption('202512'), periodOption]
+
+// 在預估期間輸入框輸入單月 label（YYYYMM 轉成 label）
+function pickPeriod(month) {
+  fireEvent.change(screen.getByLabelText('預估期間', { exact: false }), {
+    target: { value: monthOption(month).label },
+  })
+}
+
 async function selectMonthChannelAndQuery(user, { month = '202601', channel = '康達盛通' } = {}) {
-  await waitFor(() => expect(screen.getByLabelText('月份', { exact: false })).toBeInTheDocument())
-  await user.selectOptions(screen.getByLabelText('月份', { exact: false }), month)
+  await waitFor(() => expect(screen.getByLabelText('預估期間', { exact: false })).toBeInTheDocument())
+  await pickPeriod(month)
   await user.selectOptions(screen.getByLabelText('通路', { exact: false }), channel)
   await user.click(screen.getByRole('button', { name: '查詢' }))
 }
@@ -91,6 +118,7 @@ function renderPage({ permissions = [], roleCode = 'sales', channels = [] } = {}
 describe('ForecastUploadPage', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    listPeriodOptions.mockResolvedValue(mockPeriodOptions)
     getEditStatus.mockResolvedValue({ status: 'OPEN' })
     getForecastVersions.mockResolvedValue([])
     getForecastList.mockResolvedValue([])
@@ -164,9 +192,9 @@ describe('ForecastUploadPage', () => {
     renderPage({ permissions: ['sales_forecast.upload'], channels: ['康達盛通'] })
 
     await waitFor(() => {
-      expect(screen.getByLabelText('月份', { exact: false })).toBeInTheDocument()
+      expect(screen.getByLabelText('預估期間', { exact: false })).toBeInTheDocument()
     })
-    await user.selectOptions(screen.getByLabelText('月份', { exact: false }), '202601')
+    await pickPeriod('202601')
     await user.selectOptions(screen.getByLabelText('通路', { exact: false }), '康達盛通')
     await user.click(screen.getByRole('button', { name: '查詢' }))
 
@@ -183,8 +211,8 @@ describe('ForecastUploadPage', () => {
     getForecastVersions.mockRejectedValue(new Error('fail'))
     renderPage({ permissions: ['sales_forecast.upload'], channels: ['康達盛通'] })
 
-    await waitFor(() => expect(screen.getByLabelText('月份', { exact: false })).toBeInTheDocument())
-    await user.selectOptions(screen.getByLabelText('月份', { exact: false }), '202601')
+    await waitFor(() => expect(screen.getByLabelText('預估期間', { exact: false })).toBeInTheDocument())
+    await pickPeriod('202601')
     await user.selectOptions(screen.getByLabelText('通路', { exact: false }), '康達盛通')
     await user.click(screen.getByRole('button', { name: '查詢' }))
 
@@ -193,29 +221,36 @@ describe('ForecastUploadPage', () => {
     })
   })
 
-  it('downloads CSV template when button clicked', async () => {
+  it('no longer shows the front-end CSV template button', async () => {
     const user = userEvent.setup()
     listConfigs.mockResolvedValue(mockConfigs)
-    const createObjectURL = vi.fn().mockReturnValue('blob:csv')
-    const revokeObjectURL = vi.fn()
-    const origCreateObjectURL = global.URL.createObjectURL
-    const origRevokeObjectURL = global.URL.revokeObjectURL
-    global.URL.createObjectURL = createObjectURL
-    global.URL.revokeObjectURL = revokeObjectURL
+    renderPage({ permissions: ['sales_forecast.upload'], channels: ['康達盛通'] })
+    await waitFor(() => expect(screen.getByLabelText('預估期間', { exact: false })).toBeInTheDocument())
+    pickPeriod('202601')
+    await user.selectOptions(screen.getByLabelText('通路', { exact: false }), '康達盛通')
 
-    try {
-      renderPage({ permissions: ['sales_forecast.upload'], channels: ['康達盛通'] })
-      await waitFor(() => expect(screen.getByLabelText('月份', { exact: false })).toBeInTheDocument())
-      await user.selectOptions(screen.getByLabelText('月份', { exact: false }), '202601')
-      await user.selectOptions(screen.getByLabelText('通路', { exact: false }), '康達盛通')
-      await user.click(screen.getByRole('button', { name: '下載 CSV 範本' }))
+    expect(screen.queryByRole('button', { name: '下載 CSV 範本' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '下載 Excel 範本' })).toBeInTheDocument()
+  })
 
-      expect(createObjectURL).toHaveBeenCalled()
-      expect(revokeObjectURL).toHaveBeenCalled()
-    } finally {
-      global.URL.createObjectURL = origCreateObjectURL
-      global.URL.revokeObjectURL = origRevokeObjectURL
-    }
+  it('selecting a period hides the single-month result block and passes P: ref to template/upload', async () => {
+    const user = userEvent.setup()
+    uploadForecast.mockResolvedValue({ rows_processed: 8 })
+    listConfigs.mockResolvedValue(mockConfigs)
+    renderPage({ permissions: ['sales_forecast.upload'], channels: ['康達盛通'] })
+    await waitFor(() => expect(screen.getByLabelText('預估期間', { exact: false })).toBeInTheDocument())
+    fireEvent.change(screen.getByLabelText('預估期間', { exact: false }), { target: { value: periodOption.label } })
+    await user.selectOptions(screen.getByLabelText('通路', { exact: false }), '康達盛通')
+
+    expect(screen.queryByRole('heading', { name: '上傳結果' })).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: '下載 Excel 範本' }))
+    expect(downloadTemplate).toHaveBeenCalledWith('康達盛通', 'P:5')
+
+    const validFile = new File(['test'], 'test.xlsx')
+    await user.upload(document.querySelector('input[type="file"]'), validFile)
+    await user.click(screen.getByText('上傳'))
+    await waitFor(() => expect(uploadForecast).toHaveBeenCalledWith(validFile, 'P:5', '康達盛通'))
+    expect(getForecastVersions).not.toHaveBeenCalled()
   })
 
   it('shows upload closed hint for closed month', async () => {
@@ -223,8 +258,8 @@ describe('ForecastUploadPage', () => {
     listConfigs.mockResolvedValue(mockConfigs)
     renderPage({ permissions: ['sales_forecast.upload'], channels: ['康達盛通'] })
 
-    await waitFor(() => expect(screen.getByLabelText('月份', { exact: false })).toBeInTheDocument())
-    await user.selectOptions(screen.getByLabelText('月份', { exact: false }), '202512')
+    await waitFor(() => expect(screen.getByLabelText('預估期間', { exact: false })).toBeInTheDocument())
+    await pickPeriod('202512')
 
     await waitFor(() => {
       expect(screen.getByText(/該月份已結束新增設定，無法上傳/)).toBeInTheDocument()
@@ -236,8 +271,8 @@ describe('ForecastUploadPage', () => {
     listConfigs.mockResolvedValue(mockConfigs)
     renderPage({ permissions: ['sales_forecast.upload'], channels: ['7-11'] })
 
-    await waitFor(() => expect(screen.getByLabelText('月份', { exact: false })).toBeInTheDocument())
-    await user.selectOptions(screen.getByLabelText('月份', { exact: false }), '202601')
+    await waitFor(() => expect(screen.getByLabelText('預估期間', { exact: false })).toBeInTheDocument())
+    await pickPeriod('202601')
 
     expect(screen.getByRole('option', { name: '7-11' })).toBeInTheDocument()
     expect(screen.queryByRole('option', { name: '康達盛通' })).not.toBeInTheDocument()
@@ -248,14 +283,12 @@ describe('ForecastUploadPage', () => {
     renderPage({ permissions: ['sales_forecast.upload'], channels: ['康達盛通'] })
 
     await waitFor(() => {
-      expect(screen.getByLabelText('月份', { exact: false })).toBeInTheDocument()
+      expect(screen.getByLabelText('預估期間', { exact: false })).toBeInTheDocument()
     })
 
-    const monthSelect = screen.getByLabelText('月份', { exact: false })
-    expect(monthSelect).toBeInTheDocument()
-    expect(screen.getByText('202601 (January 2026)')).toBeInTheDocument()
-    expect(screen.getByText('202602 (February 2026)')).toBeInTheDocument()
-    expect(screen.queryByText('202512')).not.toBeInTheDocument()
+    expect(screen.getByLabelText('預估期間', { exact: false })).toBeInTheDocument()
+    const labels = [...document.querySelectorAll('datalist option')].map((o) => o.value)
+    expect(labels).toEqual(mockPeriodOptions.map((o) => o.label))
   })
 
   it('shows user authorized channels only', async () => {
@@ -313,8 +346,7 @@ describe('ForecastUploadPage', () => {
     const downloadBtn = screen.getByText('下載 Excel 範本')
     expect(downloadBtn).toBeDisabled()
 
-    const monthSelect = screen.getByLabelText('月份', { exact: false })
-    await user.selectOptions(monthSelect, '202601')
+    await pickPeriod('202601')
 
     const channelSelect = screen.getByLabelText('通路', { exact: false })
     await user.selectOptions(channelSelect, '康達盛通')
@@ -331,8 +363,7 @@ describe('ForecastUploadPage', () => {
       expect(screen.getByLabelText('通路', { exact: false })).toBeInTheDocument()
     })
 
-    const monthSelect = screen.getByLabelText('月份', { exact: false })
-    await user.selectOptions(monthSelect, '202601')
+    await pickPeriod('202601')
 
     const channelSelect = screen.getByLabelText('通路', { exact: false })
     await user.selectOptions(channelSelect, '康達盛通')
@@ -340,7 +371,7 @@ describe('ForecastUploadPage', () => {
     const downloadBtn = screen.getByText('下載 Excel 範本')
     await user.click(downloadBtn)
 
-    expect(downloadTemplate).toHaveBeenCalledWith('康達盛通')
+    expect(downloadTemplate).toHaveBeenCalledWith('康達盛通', 'M:202601')
   })
 
   it('validates file type', async () => {
@@ -420,17 +451,16 @@ describe('ForecastUploadPage', () => {
     renderPage({ permissions: ['sales_forecast.upload'], channels: ['康達盛通'] })
 
     await waitFor(() => {
-      expect(screen.getByLabelText('月份', { exact: false })).toBeInTheDocument()
+      expect(screen.getByLabelText('預估期間', { exact: false })).toBeInTheDocument()
     })
 
-    const monthSelect = screen.getByLabelText('月份', { exact: false })
     const channelSelect = screen.getByLabelText('通路', { exact: false })
     const fileInput = document.querySelector('input[type="file"]')
     const validFile = new File(['test'], 'test.xlsx', {
       type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
     })
 
-    await user.selectOptions(monthSelect, '202601')
+    await pickPeriod('202601')
     await user.selectOptions(channelSelect, '康達盛通')
     await user.upload(fileInput, validFile)
 
@@ -442,7 +472,7 @@ describe('ForecastUploadPage', () => {
     await user.click(uploadBtn)
 
     await waitFor(() => {
-      expect(uploadForecast).toHaveBeenCalledWith(validFile, '202601', '康達盛通')
+      expect(uploadForecast).toHaveBeenCalledWith(validFile, 'M:202601', '康達盛通')
     })
   })
 
@@ -453,17 +483,17 @@ describe('ForecastUploadPage', () => {
     renderPage({ permissions: ['sales_forecast.upload'], channels: ['康達盛通'] })
 
     await waitFor(() => {
-      expect(screen.getByLabelText('月份', { exact: false })).toBeInTheDocument()
+      expect(screen.getByLabelText('預估期間', { exact: false })).toBeInTheDocument()
     })
 
-    const monthSelect = screen.getByLabelText('月份', { exact: false })
+    const monthSelect = screen.getByLabelText('預估期間', { exact: false })
     const channelSelect = screen.getByLabelText('通路', { exact: false })
     const fileInput = document.querySelector('input[type="file"]')
     const validFile = new File(['test'], 'test.xlsx', {
       type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
     })
 
-    await user.selectOptions(monthSelect, '202601')
+    await pickPeriod('202601')
     await user.selectOptions(channelSelect, '康達盛通')
     await user.upload(fileInput, validFile)
 
@@ -474,7 +504,7 @@ describe('ForecastUploadPage', () => {
       expect(screen.getByText('成功上傳 100 筆資料')).toBeInTheDocument()
     })
 
-    expect(monthSelect.value).toBe('202601')
+    expect(monthSelect.value).toBe('2026-01（單月）')
     expect(channelSelect.value).toBe('康達盛通')
   })
 
@@ -487,17 +517,16 @@ describe('ForecastUploadPage', () => {
     renderPage({ permissions: ['sales_forecast.upload'], channels: ['康達盛通'] })
 
     await waitFor(() => {
-      expect(screen.getByLabelText('月份', { exact: false })).toBeInTheDocument()
+      expect(screen.getByLabelText('預估期間', { exact: false })).toBeInTheDocument()
     })
 
-    const monthSelect = screen.getByLabelText('月份', { exact: false })
     const channelSelect = screen.getByLabelText('通路', { exact: false })
     const fileInput = document.querySelector('input[type="file"]')
     const validFile = new File(['test'], 'test.xlsx', {
       type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
     })
 
-    await user.selectOptions(monthSelect, '202601')
+    await pickPeriod('202601')
     await user.selectOptions(channelSelect, '康達盛通')
     await user.upload(fileInput, validFile)
 
@@ -594,8 +623,8 @@ describe('ForecastUploadPage', () => {
     downloadTemplate.mockRejectedValue({ message: 'bad', response: { data: blob } })
     renderPage({ permissions: ['sales_forecast.upload'], channels: ['康達盛通'] })
 
-    await waitFor(() => expect(screen.getByLabelText('月份', { exact: false })).toBeInTheDocument())
-    await user.selectOptions(screen.getByLabelText('月份', { exact: false }), '202601')
+    await waitFor(() => expect(screen.getByLabelText('預估期間', { exact: false })).toBeInTheDocument())
+    await pickPeriod('202601')
     await user.selectOptions(screen.getByLabelText('通路', { exact: false }), '康達盛通')
     await user.click(screen.getByRole('button', { name: '下載 Excel 範本' }))
 
@@ -612,8 +641,8 @@ describe('ForecastUploadPage', () => {
     downloadTemplate.mockRejectedValue({ message: 'x', response: { data: blob } })
     renderPage({ permissions: ['sales_forecast.upload'], channels: ['康達盛通'] })
 
-    await waitFor(() => expect(screen.getByLabelText('月份', { exact: false })).toBeInTheDocument())
-    await user.selectOptions(screen.getByLabelText('月份', { exact: false }), '202601')
+    await waitFor(() => expect(screen.getByLabelText('預估期間', { exact: false })).toBeInTheDocument())
+    await pickPeriod('202601')
     await user.selectOptions(screen.getByLabelText('通路', { exact: false }), '康達盛通')
     await user.click(screen.getByRole('button', { name: '下載 Excel 範本' }))
 
@@ -630,8 +659,8 @@ describe('ForecastUploadPage', () => {
     listConfigs.mockResolvedValue(mockConfigs)
     renderPage({ permissions: ['sales_forecast.upload'], channels: ['康達盛通'] })
 
-    await waitFor(() => expect(screen.getByLabelText('月份', { exact: false })).toBeInTheDocument())
-    await user.selectOptions(screen.getByLabelText('月份', { exact: false }), '202601')
+    await waitFor(() => expect(screen.getByLabelText('預估期間', { exact: false })).toBeInTheDocument())
+    await pickPeriod('202601')
     await user.selectOptions(screen.getByLabelText('通路', { exact: false }), '康達盛通')
     const fileInput = document.querySelector('input[type="file"]')
     const validFile = new File(['x'], 'f.xlsx', {
@@ -651,8 +680,8 @@ describe('ForecastUploadPage', () => {
     listConfigs.mockResolvedValue(mockConfigs)
     renderPage({ permissions: ['sales_forecast.upload'], channels: ['康達盛通'] })
 
-    await waitFor(() => expect(screen.getByLabelText('月份', { exact: false })).toBeInTheDocument())
-    await user.selectOptions(screen.getByLabelText('月份', { exact: false }), '202601')
+    await waitFor(() => expect(screen.getByLabelText('預估期間', { exact: false })).toBeInTheDocument())
+    await pickPeriod('202601')
     await user.selectOptions(screen.getByLabelText('通路', { exact: false }), '康達盛通')
     const fileInput = document.querySelector('input[type="file"]')
     const validFile = new File(['x'], 'f.xlsx', {
@@ -797,7 +826,7 @@ describe('ForecastUploadPage', () => {
     renderPage({ permissions: ['sales_forecast.upload'], channels: ['康達盛通'] })
 
     await waitFor(() => expect(screen.getByLabelText('上傳檔案區域')).toBeInTheDocument())
-    await user.selectOptions(screen.getByLabelText('月份', { exact: false }), '202601')
+    await pickPeriod('202601')
     await user.selectOptions(screen.getByLabelText('通路', { exact: false }), '康達盛通')
 
     const fileInput = document.querySelector('input[type="file"]')

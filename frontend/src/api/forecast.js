@@ -1,4 +1,5 @@
 import api from './axios'
+import { filenameFromDisposition } from './forecastPeriod'
 
 /**
  * 將月份參數轉成 YYYYMM 字串，避免誤傳物件時被序列化為 [object Object]。
@@ -32,10 +33,10 @@ function toVersionNoNumber(versionNo) {
   return undefined
 }
 
-export function uploadForecast(file, month, channel) {
+export function uploadForecast(file, periodRef, channel) {
   const formData = new FormData()
   formData.append('file', file)
-  formData.append('month', month)
+  formData.append('periodRef', periodRef)
   formData.append('channel', channel)
 
   return api
@@ -47,10 +48,10 @@ export function uploadForecast(file, month, channel) {
     .then((r) => r.data)
 }
 
-export function downloadTemplate(channel) {
+export function downloadTemplate(channel, periodRef) {
   return api
     .get('/api/sales-forecast/template', {
-      params: { channel },
+      params: { channel, periodRef },
       responseType: 'blob',
     })
     .then((r) => {
@@ -73,7 +74,10 @@ export function downloadTemplate(channel) {
       const url = window.URL.createObjectURL(blob)
       const link = document.createElement('a')
       link.href = url
-      link.download = `sales_forecast_template_${safeName}.xlsx`
+      // 優先用伺服器給的檔名（含期間），取不到才用後備名稱
+      link.download =
+        filenameFromDisposition(r.headers?.['content-disposition']) ||
+        `sales_forecast_template_${safeName}.xlsx`
       document.body.appendChild(link)
       link.click()
       document.body.removeChild(link)

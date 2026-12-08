@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { listConfigs, getEditStatus } from '../../api/forecastConfig'
+import { listPeriodOptions } from '../../api/forecastPeriod'
 import ForecastEditStatusBanner, { PlannerQtyCell } from '../../components/forecast/ForecastEditStatusBanner'
 import {
   uploadGiftForecast,
@@ -17,6 +18,7 @@ import { getChannels } from '../../api/channels'
 import { useAuth } from '../../contexts/AuthContext'
 import { useToast } from '../../components/Toast'
 import FileDropzone from '../../components/forecast/FileDropzone'
+import PeriodSelect from '../../components/forecast/PeriodSelect'
 import AddItemDialog from '../../components/forecast/AddItemDialog'
 import '../../components/ConfirmDialog.css'
 import './ForecastUpload.css'
@@ -28,19 +30,6 @@ function hasPermission(user, perm) {
   return Boolean(user?.permissions && Array.isArray(user.permissions) && user.permissions.includes(perm))
 }
 
-function formatMonth(monthStr) {
-  if (!monthStr || monthStr.length !== 6) return monthStr
-  const year = monthStr.substring(0, 4)
-  const month = monthStr.substring(4, 6)
-  const monthNames = [
-    'January', 'February', 'March', 'April', 'May', 'June',
-    'July', 'August', 'September', 'October', 'November', 'December',
-  ]
-  const monthIndex = parseInt(month, 10) - 1
-  const monthName = monthNames[monthIndex] || ''
-  return `${monthStr} (${monthName} ${year})`
-}
-
 function escapeCsvCell(val) {
   if (val == null) return ''
   const s = String(val)
@@ -48,21 +37,6 @@ function escapeCsvCell(val) {
     return '"' + s.replace(/"/g, '""') + '"'
   }
   return s
-}
-
-function downloadDefaultForecastTemplate(channel) {
-  const BOM = '\uFEFF'
-  const headers = ['中類名稱', '貨品規格', '品號', '品名', '庫位', '箱數小計', '備註']
-  const csv = BOM + headers.join(',') + '\r\n'
-  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' })
-  const url = window.URL.createObjectURL(blob)
-  const link = document.createElement('a')
-  link.href = url
-  link.download = `銷售預估量範本_${channel || 'channel'}.csv`
-  document.body.appendChild(link)
-  link.click()
-  document.body.removeChild(link)
-  window.URL.revokeObjectURL(url)
 }
 
 function downloadForecastCsv(data, filename) {
@@ -105,7 +79,12 @@ export default function GiftForecastUploadPage() {
   const [accessDenied, setAccessDenied] = useState(false)
 
   // Block 1: 查詢
-  const [selectedMonth, setSelectedMonth] = useState('')
+  const [periodOptions, setPeriodOptions] = useState([])
+  const [optionsLoading, setOptionsLoading] = useState(true)
+  const [selectedPeriod, setSelectedPeriod] = useState(null)
+  // 單月沿用既有邏輯：selectedMonth 取自選項的第一個月份；選檔期時為空（檔期畫面見後續 task）
+  const isPeriod = selectedPeriod?.kind === 'PERIOD'
+  const selectedMonth = selectedPeriod && !isPeriod ? selectedPeriod.months[0] : ''
   const [selectedChannel, setSelectedChannel] = useState('')
   const [queryClicked, setQueryClicked] = useState(false)
   const [loadingQuery, setLoadingQuery] = useState(false)
@@ -166,7 +145,7 @@ export default function GiftForecastUploadPage() {
   }, [selectedMonth, selectedChannel])
   const isOwnerOfChannel = canViewAllChannels || userChannels.includes(selectedChannel)
 
-  const canUploadSection = isOwnerOfChannel && selectedMonth && selectedChannel && isMonthOpen
+  const canUploadSection = isOwnerOfChannel && selectedPeriod && selectedChannel && (isPeriod || isMonthOpen)
   const canEditResult = (isOwnerOfChannel && isMonthOpen && canEdit) || (editingNewVersion && canEdit)
   const canAddResult = isOwnerOfChannel && ((isMonthOpen && canCreate) || (editingNewVersion && canCreate))
 
@@ -194,6 +173,13 @@ export default function GiftForecastUploadPage() {
 
   useEffect(() => {
     fetchConfigs()
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    listPeriodOptions()
+      .then((data) => setPeriodOptions(Array.isArray(data) ? data : []))
+      .catch(() => toast.error('無法載入預估期間'))
+      .finally(() => setOptionsLoading(false))
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
@@ -284,10 +270,10 @@ export default function GiftForecastUploadPage() {
   }
 
   const handleDownloadTemplate = async () => {
-    if (!selectedChannel) return
+    if (!selectedChannel || !selectedPeriod) return
     setDownloadingTemplate(true)
     try {
-      await downloadGiftTemplate(selectedChannel)
+      await downloadGiftTemplate(selectedChannel, selectedPeriod.ref)
       toast.success('範本下載成功')
     } catch (err) {
       let msg = err?.message || '下載範本失敗'
@@ -306,18 +292,19 @@ export default function GiftForecastUploadPage() {
   }
 
   const handleUpload = async () => {
-    if (!selectedMonth || !selectedChannel || !selectedFile) return
+    if (!selectedPeriod || !selectedChannel || !selectedFile) return
     if (!isOwnerOfChannel) {
       toast.error('非負責的通路')
       return
     }
     setUploading(true)
     try {
-      const response = await uploadGiftForecast(selectedFile, selectedMonth, selectedChannel)
+      const response = await uploadGiftForecast(selectedFile, selectedPeriod.ref, selectedChannel)
       toast.success(`成功上傳 ${response.rows_processed} 筆資料`)
       setSelectedFile(null)
       setFileError('')
-      await runQuery()
+      // 檔期畫面的重新載入由後續 task 處理；單月維持原行為
+      if (!isPeriod) await runQuery()
     } catch (err) {
       if (err.response?.data?.details && Array.isArray(err.response.data.details)) {
         toast.error(err.response.data.details.join('; '))
@@ -485,7 +472,7 @@ export default function GiftForecastUploadPage() {
     <div className="forecast-upload-page">
       <h1>禮品銷售預估量表單上傳</h1>
 
-      {loading ? (
+      {loading || optionsLoading ? (
         <div className="forecast-loading" role="status">載入中...</div>
       ) : (
         <>
@@ -494,24 +481,16 @@ export default function GiftForecastUploadPage() {
             <h2 className="upload-block-title">查詢</h2>
             <div className="upload-block-filters">
               <div className="filter-field">
-                <label htmlFor="query-month">*銷售預估量月份</label>
-                <select
-                  id="query-month"
-                  className="form-select"
-                  value={selectedMonth}
-                  onChange={(e) => {
-                    setSelectedMonth(e.target.value)
+                <PeriodSelect
+                  id="query-period"
+                  options={periodOptions}
+                  value={selectedPeriod}
+                  onChange={(opt) => {
+                    setSelectedPeriod(opt)
                     setSelectedChannel('')
                     setQueryClicked(false)
                   }}
-                >
-                  <option value="">請選擇月份</option>
-                  {configs.map((c) => (
-                    <option key={c.id} value={c.month}>
-                      {formatMonth(c.month)}
-                    </option>
-                  ))}
-                </select>
+                />
               </div>
               <div className="filter-field">
                 <label htmlFor="query-channel">*銷售預估量通路</label>
@@ -523,7 +502,7 @@ export default function GiftForecastUploadPage() {
                     setSelectedChannel(e.target.value)
                     setQueryClicked(false)
                   }}
-                  disabled={!selectedMonth}
+                  disabled={!selectedPeriod}
                 >
                   <option value="">請選擇通路</option>
                   {availableChannels.map((ch) => (
@@ -550,7 +529,7 @@ export default function GiftForecastUploadPage() {
           <section className="upload-block upload-block--upload">
             <h2 className="upload-block-title">禮品銷售預估量表單上傳</h2>
             <div className="upload-block-current">
-              銷售預估量月份：{selectedMonth ? formatMonth(selectedMonth) : '—'}　銷售預估量通路：{selectedChannel || '—'}
+              預估期間：{selectedPeriod ? selectedPeriod.label : '—'}　銷售預估量通路：{selectedChannel || '—'}
             </div>
             <div className="upload-form">
               <div className="upload-form-field">
@@ -569,23 +548,15 @@ export default function GiftForecastUploadPage() {
                   type="button"
                   className="btn btn--outline"
                   onClick={handleDownloadTemplate}
-                  disabled={!selectedChannel || downloadingTemplate}
+                  disabled={!selectedPeriod || !selectedChannel || downloadingTemplate}
                 >
                   {downloadingTemplate ? '下載中...' : '下載 Excel 範本'}
                 </button>
                 <button
                   type="button"
-                  className="btn btn--outline"
-                  onClick={() => selectedChannel && downloadDefaultForecastTemplate(selectedChannel)}
-                  disabled={!selectedChannel}
-                >
-                  下載 CSV 範本
-                </button>
-                <button
-                  type="button"
                   className="btn btn--primary"
                   onClick={handleUpload}
-                  disabled={!selectedMonth || !selectedChannel || !selectedFile || !!fileError || uploading || !canUploadSection}
+                  disabled={!selectedPeriod || !selectedChannel || !selectedFile || !!fileError || uploading || !canUploadSection}
                 >
                   {uploading ? (
                     <>
@@ -607,6 +578,8 @@ export default function GiftForecastUploadPage() {
             )}
           </section>
 
+          {/* 選檔期時單月區塊不顯示；檔期表格由後續 task 加入此處 */}
+          {!isPeriod && (<>
           <ForecastEditStatusBanner status={editStatus} month={selectedMonth} />
           {/* Block 3: 上傳結果 */}
           <section className="upload-block upload-block--result">
@@ -821,6 +794,7 @@ export default function GiftForecastUploadPage() {
               </>
             )}
           </section>
+          </>)}
 
           <AddItemDialog
             open={showAddDialog}

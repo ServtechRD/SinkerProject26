@@ -29,20 +29,22 @@ describe('forecast API', () => {
   })
 
   describe('uploadForecast', () => {
-    it('sends FormData with file, month, and channel', async () => {
+    it('sends FormData with file, periodRef, and channel', async () => {
       const mockResponse = { data: { rows_processed: 100 } }
       api.post.mockResolvedValue(mockResponse)
 
       const file = new File(['test'], 'test.xlsx')
-      const month = '202601'
       const channel = '康達盛通'
 
-      const result = await uploadForecast(file, month, channel)
+      const result = await uploadForecast(file, 'M:202601', channel)
 
       expect(api.post).toHaveBeenCalledTimes(1)
       const callArgs = api.post.mock.calls[0]
       expect(callArgs[0]).toBe('/api/sales-forecast/upload')
       expect(callArgs[1]).toBeInstanceOf(FormData)
+      expect(callArgs[1].get('periodRef')).toBe('M:202601')
+      expect(callArgs[1].get('channel')).toBe('康達盛通')
+      expect(callArgs[1].get('month')).toBeNull()
       expect(callArgs[2]).toEqual({
         headers: {
           'Content-Type': 'multipart/form-data',
@@ -56,7 +58,7 @@ describe('forecast API', () => {
       api.post.mockRejectedValue(new Error('Network error'))
 
       const file = new File(['test'], 'test.xlsx')
-      await expect(uploadForecast(file, '202601', '康達盛通')).rejects.toThrow('Network error')
+      await expect(uploadForecast(file, 'M:202601', '康達盛通')).rejects.toThrow('Network error')
     })
   })
 
@@ -82,15 +84,16 @@ describe('forecast API', () => {
       const appendChild = vi.spyOn(document.body, 'appendChild').mockImplementation(() => {})
       const removeChild = vi.spyOn(document.body, 'removeChild').mockImplementation(() => {})
 
-      await downloadTemplate('康達盛通')
+      await downloadTemplate('康達盛通', 'P:7')
 
       expect(api.get).toHaveBeenCalledWith('/api/sales-forecast/template', {
-        params: { channel: '康達盛通' },
+        params: { channel: '康達盛通', periodRef: 'P:7' },
         responseType: 'blob',
       })
       expect(createObjectURL).toHaveBeenCalledWith(expect.any(Blob))
       expect(createElement).toHaveBeenCalledWith('a')
       expect(link.href).toBe('blob:mock-url')
+      // 回應沒有 Content-Disposition 時用後備檔名
       expect(link.download).toBe('sales_forecast_template_康達盛通.xlsx')
       expect(link.click).toHaveBeenCalled()
       expect(appendChild).toHaveBeenCalledWith(link)
@@ -98,10 +101,28 @@ describe('forecast API', () => {
       expect(revokeObjectURL).toHaveBeenCalledWith('blob:mock-url')
     })
 
+    it('uses filename from Content-Disposition (UTF-8 encoded)', async () => {
+      const name = '銷售預估量上傳範本_全聯_檔期2027CNY202611202702.xlsx'
+      api.get.mockResolvedValue({
+        data: new Blob(['x']),
+        headers: { 'content-disposition': `attachment; filename*=UTF-8''${encodeURIComponent(name)}` },
+      })
+      window.URL.createObjectURL = vi.fn().mockReturnValue('blob:u')
+      window.URL.revokeObjectURL = vi.fn()
+      const link = { href: '', download: '', click: vi.fn() }
+      vi.spyOn(document, 'createElement').mockReturnValue(link)
+      vi.spyOn(document.body, 'appendChild').mockImplementation(() => {})
+      vi.spyOn(document.body, 'removeChild').mockImplementation(() => {})
+
+      await downloadTemplate('全聯', 'P:7')
+
+      expect(link.download).toBe(name)
+    })
+
     it('throws error on API failure', async () => {
       api.get.mockRejectedValue(new Error('Network error'))
 
-      await expect(downloadTemplate('康達盛通')).rejects.toThrow('Network error')
+      await expect(downloadTemplate('康達盛通', 'P:7')).rejects.toThrow('Network error')
     })
   })
 

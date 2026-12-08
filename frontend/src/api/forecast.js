@@ -167,6 +167,13 @@ export function updateForecastItem(id, data) {
   return api.put(`/api/sales-forecast/${id}`, data).then((r) => r.data)
 }
 
+/** 檔期資料表格：品項 × 期間各月 */
+export function getPeriodGrid(periodRef, channel) {
+  return api
+    .get('/api/sales-forecast/period-grid', { params: { periodRef, channel } })
+    .then((r) => r.data)
+}
+
 export function deleteForecastItem(id) {
   return api.delete(`/api/sales-forecast/${id}`).then((r) => r.data)
 }

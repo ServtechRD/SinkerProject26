@@ -109,6 +109,13 @@ export function updateGiftForecastItem(id, data) {
   return api.put(`/api/gift-sales-forecast/${id}`, data).then((r) => r.data)
 }
 
+/** 檔期資料表格：品項 × 期間各月 */
+export function getGiftPeriodGrid(periodRef, channel) {
+  return api
+    .get('/api/gift-sales-forecast/period-grid', { params: { periodRef, channel } })
+    .then((r) => r.data)
+}
+
 export function deleteGiftForecastItem(id) {
   return api.delete(`/api/gift-sales-forecast/${id}`).then((r) => r.data)
 }

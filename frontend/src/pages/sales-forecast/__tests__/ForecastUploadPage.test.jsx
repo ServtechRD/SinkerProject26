@@ -27,6 +27,12 @@ vi.mock('../../../api/forecast', () => ({
   saveVersionReason: vi.fn(),
   deleteVersion: vi.fn(),
   getVersionDiff: vi.fn(),
+  getPeriodGrid: vi.fn(),
+}))
+
+vi.mock('../../../api/reference', () => ({
+  getProducts: vi.fn().mockResolvedValue([]),
+  getProductByCode: vi.fn(),
 }))
 
 vi.mock('../../../api/forecastPeriod', () => ({
@@ -41,7 +47,10 @@ import {
   getForecastVersions,
   getForecastList,
   updateForecastItem,
+  createForecastItem,
+  getPeriodGrid,
 } from '../../../api/forecast'
+import { getProductByCode } from '../../../api/reference'
 
 const mockConfigs = [
   {
@@ -1099,5 +1108,111 @@ describe('ForecastUploadPage', () => {
     expect(await screen.findByText('生管最新版數量')).toBeInTheDocument()
     expect(screen.getByText('150')).toHaveClass('planner-qty--changed')
     expect(screen.getByText(/上傳與編輯已關閉/)).toBeInTheDocument()
+  })
+
+  describe('檔期表格', () => {
+    const periodGrid = {
+      label: periodOption.label,
+      months: ['202611', '202612'],
+      rows: [
+        {
+          product_code: 'P1',
+          product_name: '品一',
+          cells: [
+            { month: '202611', id: 1, quantity: 10, remark: '甲' },
+            { month: '202612', id: null, quantity: null, remark: null },
+          ],
+          total: 10,
+        },
+      ],
+    }
+    const perms = ['sales_forecast.upload', 'sales_forecast.edit', 'sales_forecast.create']
+
+    async function openPeriodGrid(user) {
+      await waitFor(() => expect(screen.getByLabelText('預估期間', { exact: false })).toBeInTheDocument())
+      fireEvent.change(screen.getByLabelText('預估期間', { exact: false }), { target: { value: periodOption.label } })
+      await user.selectOptions(screen.getByLabelText('通路', { exact: false }), '康達盛通')
+      await user.click(screen.getByRole('button', { name: '查詢' }))
+    }
+
+    beforeEach(() => {
+      listConfigs.mockResolvedValue(mockConfigs)
+      getPeriodGrid.mockResolvedValue(periodGrid)
+      createForecastItem.mockResolvedValue({})
+      getProductByCode.mockResolvedValue({ name: '品一', categoryName: '類', spec: 'S', warehouseLocation: 'W' })
+    })
+
+    it('選檔期查詢 → 呼叫 getPeriodGrid 並顯示表格，edit-status 以第一個月查詢', async () => {
+      const user = userEvent.setup()
+      renderPage({ permissions: perms, channels: ['康達盛通'] })
+      await openPeriodGrid(user)
+
+      await waitFor(() => expect(getPeriodGrid).toHaveBeenCalledWith('P:5', '康達盛通'))
+      expect(await screen.findByText('品一')).toBeInTheDocument()
+      expect(getEditStatus).toHaveBeenCalledWith('202611', '康達盛通')
+      expect(getForecastVersions).not.toHaveBeenCalled()
+    })
+
+    it('編輯一列：一月有 id 走更新、十二月無 id 走新增', async () => {
+      const user = userEvent.setup()
+      renderPage({ permissions: perms, channels: ['康達盛通'] })
+      await openPeriodGrid(user)
+      await user.click(await screen.findByRole('button', { name: '編輯' }))
+
+      const q1 = screen.getByLabelText('2026/11 箱數')
+      await user.clear(q1)
+      await user.type(q1, '12')
+      await user.type(screen.getByLabelText('2026/12 箱數'), '4')
+      await user.click(screen.getByRole('button', { name: '儲存' }))
+
+      await waitFor(() => expect(createForecastItem).toHaveBeenCalledTimes(1))
+      expect(updateForecastItem).toHaveBeenCalledTimes(1)
+      expect(updateForecastItem).toHaveBeenCalledWith(1, { quantity: 12, remark: '甲' })
+      expect(createForecastItem).toHaveBeenCalledWith(
+        expect.objectContaining({ month: '202612', channel: '康達盛通', productCode: 'P1', quantity: 4, remark: '' })
+      )
+      await waitFor(() => expect(getPeriodGrid).toHaveBeenCalledTimes(2))
+    })
+
+    it('部分月份失敗：顯示後端訊息、其餘月份照常儲存並重新載入', async () => {
+      const user = userEvent.setup()
+      updateForecastItem.mockRejectedValue({ response: { data: { message: '後端拒絕' } } })
+      renderPage({ permissions: perms, channels: ['康達盛通'] })
+      await openPeriodGrid(user)
+      await user.click(await screen.findByRole('button', { name: '編輯' }))
+      await user.type(screen.getByLabelText('2026/12 箱數'), '4')
+      await user.click(screen.getByRole('button', { name: '儲存' }))
+
+      expect(await screen.findByText(/2026\/11.*後端拒絕/)).toBeInTheDocument()
+      expect(createForecastItem).toHaveBeenCalledTimes(1)
+      await waitFor(() => expect(getPeriodGrid).toHaveBeenCalledTimes(2))
+    })
+
+    it('新增項目：品號必填，各月送出 createForecastItem', async () => {
+      const user = userEvent.setup()
+      renderPage({ permissions: perms, channels: ['康達盛通'] })
+      await openPeriodGrid(user)
+      await user.click(await screen.findByRole('button', { name: '新增項目' }))
+      await user.type(screen.getByLabelText('品號', { exact: false }), 'P9')
+      await user.type(screen.getByLabelText('2026/11 箱數'), '3')
+      await user.click(screen.getByRole('button', { name: '儲存' }))
+
+      await waitFor(() => expect(createForecastItem).toHaveBeenCalledTimes(1))
+      expect(createForecastItem).toHaveBeenCalledWith(
+        expect.objectContaining({ month: '202611', productCode: 'P9', quantity: 3, productName: '品一' })
+      )
+    })
+
+    it('已截止：上傳、新增、編輯皆 disabled 且顯示截止提示', async () => {
+      const user = userEvent.setup()
+      getEditStatus.mockResolvedValue({ status: 'CLOSED', autoCloseAt: '2026-11-10T00:00:00' })
+      renderPage({ permissions: perms, channels: ['康達盛通'] })
+      await openPeriodGrid(user)
+
+      expect(await screen.findByText(/上傳與編輯已關閉/)).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: '新增項目' })).toBeDisabled()
+      expect(screen.getByRole('button', { name: '編輯' })).toBeDisabled()
+      expect(screen.getByRole('button', { name: '上傳' })).toBeDisabled()
+    })
   })
 })

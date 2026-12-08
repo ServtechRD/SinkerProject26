@@ -6,12 +6,12 @@ import com.sinker.app.entity.SalesForecast;
 import com.sinker.app.repository.GiftSalesForecastRepository;
 import com.sinker.app.repository.SalesForecastRepository;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -39,17 +39,7 @@ public class PeriodGridService {
 
     /** 與既有查詢端點一致：view 可看全部通路，view_own 只能看自己負責的通路 */
     public void checkViewPermission(Long userId, String channel, Set<String> authorities) {
-        if (authorities.contains("sales_forecast.view")) return;
-        if (authorities.contains("sales_forecast.view_own")) {
-            Integer count = jdbcTemplate.queryForObject(
-                    "SELECT COUNT(*) FROM sales_channels_users WHERE user_id = ? AND channel = ?",
-                    Integer.class, userId, channel);
-            if (count == null || count == 0) {
-                throw new AccessDeniedException("No permission for channel: " + channel);
-            }
-            return;
-        }
-        throw new AccessDeniedException("Missing required permission: sales_forecast.view or sales_forecast.view_own");
+        ChannelAccessChecker.checkView(jdbcTemplate, userId, channel, authorities);
     }
 
     @Transactional(readOnly = true)
@@ -90,7 +80,7 @@ public class PeriodGridService {
         for (String month : months) {
             for (Item it : loader.apply(month)) {
                 names.putIfAbsent(it.code(), it.name());
-                byCode.computeIfAbsent(it.code(), k -> new java.util.HashMap<>()).put(month, it);
+                byCode.computeIfAbsent(it.code(), k -> new HashMap<>()).put(month, it);
             }
         }
 

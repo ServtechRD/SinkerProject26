@@ -48,6 +48,8 @@ class ForecastPeriodControllerIntegrationTest {
         jdbc.update("DELETE FROM sales_forecast_form_log WHERE month IN ('209901','209902','209903','209904')");
         jdbc.update("DELETE FROM sales_forecast_config WHERE month IN ('209901','209902','209903','209904')");
         jdbc.update("DELETE FROM sales_forecast_period WHERE name LIKE 'IT-%'");
+        jdbc.update("DELETE FROM sales_channels_users WHERE channel LIKE 'IT-%'");
+        jdbc.update("DELETE FROM roles WHERE code LIKE 'it-%'");
     }
 
     private String periodJson(String name, String start, String end) {
@@ -209,5 +211,45 @@ class ForecastPeriodControllerIntegrationTest {
                         .header("Authorization", "Bearer " + salesToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[?(@.label=='[檔期] IT-選項（2099/01–2099/02）')].kind").value("PERIOD"));
+    }
+
+    /** 建立只含指定權限的測試角色並回傳該角色的 token（使用者沿用 admin） */
+    private String tokenForRole(String roleCode, String... permissionCodes) {
+        jdbc.update("INSERT INTO roles (code, name) VALUES (?, ?)", roleCode, roleCode);
+        for (String p : permissionCodes) {
+            jdbc.update("INSERT INTO role_permissions (role_id, permission_id) "
+                    + "SELECT r.id, p.id FROM roles r, permissions p WHERE r.code = ? AND p.code = ?", roleCode, p);
+        }
+        return tokenProvider.generateToken(adminId(), "admin", roleCode);
+    }
+
+    private Long adminId() {
+        return jdbc.queryForObject("SELECT id FROM users WHERE username = 'admin'", Long.class);
+    }
+
+    @Test
+    void salesPeriodGrid_viewOwn_只能查自己負責的通路() throws Exception {
+        String token = tokenForRole("it-view-own", "sales_forecast.view_own");
+        jdbc.update("INSERT INTO sales_channels_users (user_id, channel) VALUES (?, 'IT-通路A')", adminId());
+        jdbc.update("INSERT INTO sales_forecast_config (month) VALUES ('209901')");
+
+        mockMvc.perform(get("/api/sales-forecast/period-grid")
+                        .param("periodRef", "M:209901").param("channel", "IT-通路B")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/sales-forecast/period-grid")
+                        .param("periodRef", "M:209901").param("channel", "IT-通路A")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    void giftPeriodGrid_無檢視權限_403() throws Exception {
+        String token = tokenForRole("it-no-perm");
+
+        mockMvc.perform(get("/api/gift-sales-forecast/period-grid")
+                        .param("periodRef", "M:209901").param("channel", "IT-通路A")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isForbidden());
     }
 }

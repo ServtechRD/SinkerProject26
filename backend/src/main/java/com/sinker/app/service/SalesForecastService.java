@@ -265,27 +265,7 @@ public class SalesForecastService {
     }
 
     private void checkQueryPermission(Long userId, String channel, Set<String> authorities) {
-        // Check if user has sales_forecast.view (can access all channels)
-        if (authorities.contains("sales_forecast.view")) {
-            log.debug("User {} has sales_forecast.view permission", userId);
-            return;
-        }
-
-        // Check if user has sales_forecast.view_own (can access only own channels)
-        if (authorities.contains("sales_forecast.view_own")) {
-            log.debug("User {} has sales_forecast.view_own permission, checking channel ownership", userId);
-            // Check if user owns this channel
-            Integer count = jdbcTemplate.queryForObject(
-                    "SELECT COUNT(*) FROM sales_channels_users WHERE user_id = ? AND channel = ?",
-                    Integer.class, userId, channel);
-            if (count == null || count == 0) {
-                throw new AccessDeniedException("No permission for channel: " + channel);
-            }
-            return;
-        }
-
-        // No valid permission
-        throw new AccessDeniedException("Missing required permission: sales_forecast.view or sales_forecast.view_own");
+        ChannelAccessChecker.checkView(jdbcTemplate, userId, channel, authorities);
     }
 
     /** Copy latest version to a new version (yyyy/MM/dd HH:mm:ss(channel)). Requires update_after_closed. */

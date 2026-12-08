@@ -150,9 +150,50 @@ class ForecastTemplateParserTest {
         assertEquals("僅支援 .xlsx 或 .csv 檔案", ex.getMessage());
     }
 
+    /** 建立只含表頭與一列資料的 xlsx，資料格由呼叫端填入（用來測數值格）。 */
+    private static MockMultipartFile xlsxWithDataRow(java.util.function.Consumer<Row> fill) throws Exception {
+        try (XSSFWorkbook wb = new XSSFWorkbook(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+            Sheet sheet = wb.createSheet("s");
+            Row h = sheet.createRow(0);
+            for (int j = 0; j < HEADER_4.length; j++) h.createCell(j).setCellValue(HEADER_4[j]);
+            fill.accept(sheet.createRow(1));
+            wb.write(out);
+            return new MockMultipartFile("file", "t.xlsx",
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", out.toByteArray());
+        }
+    }
+
+    @Test
+    void parse_numericQuantityCells_readRawValueIgnoringCellFormat() throws Exception {
+        var file = xlsxWithDataRow(r -> {
+            var wb = r.getSheet().getWorkbook();
+            var style = wb.createCellStyle();
+            style.setDataFormat(wb.createDataFormat().getFormat("0"));
+            r.createCell(0).setCellValue("A1");
+            r.createCell(1).setCellValue("品A");
+            r.createCell(2).setCellValue(400.0);
+            r.getCell(2).setCellStyle(style);
+            r.createCell(4).setCellValue(2.5);
+            r.getCell(4).setCellStyle(style);
+        });
+        List<TemplateRow> rows = parser.parse(file, FOUR);
+        assertEquals(0, new BigDecimal("400").compareTo(rows.get(0).values().get(0).quantity()));
+        assertEquals(0, new BigDecimal("2.5").compareTo(rows.get(0).values().get(1).quantity()));
+    }
+
+    @Test
+    void parse_numericProductCode_noTrailingDotZero() throws Exception {
+        var file = xlsxWithDataRow(r -> {
+            r.createCell(0).setCellValue(121002.0);
+            r.createCell(1).setCellValue("品A");
+            r.createCell(2).setCellValue(1.0);
+        });
+        assertEquals("121002", parser.parse(file, FOUR).get(0).productCode());
+    }
+
     @Test
     void parse_csv_sameRules() {
-        String text = "﻿品號,品名,2026/11 箱數,2026/11 備註,2026/12 箱數,2026/12 備註,"
+        String text = "\uFEFF品號,品名,2026/11 箱數,2026/11 備註,2026/12 箱數,2026/12 備註,"
                 + "2027/01 箱數,2027/01 備註,2027/02 箱數,2027/02 備註,合計箱數\n"
                 + "121AR002,\"蒟蒻,荔枝\",400,,500,\"12月,替換\",900,,200,,2000\n";
         List<TemplateRow> rows = parser.parse(csv(text), FOUR);

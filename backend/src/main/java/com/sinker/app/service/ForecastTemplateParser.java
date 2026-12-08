@@ -2,7 +2,9 @@ package com.sinker.app.service;
 
 import com.sinker.app.exception.ExcelParseException;
 import org.apache.poi.ss.usermodel.Cell;
+import org.apache.poi.ss.usermodel.CellType;
 import org.apache.poi.ss.usermodel.DataFormatter;
+import org.apache.poi.ss.usermodel.DateUtil;
 import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.ss.usermodel.Sheet;
 import org.apache.poi.ss.usermodel.Workbook;
@@ -126,7 +128,14 @@ public class ForecastTemplateParser {
                 if (row != null) {
                     for (int c = 0; c < COLS; c++) {
                         Cell cell = row.getCell(c);
-                        if (cell != null) cells[c] = fmt.formatCellValue(cell).trim();
+                        if (cell == null) continue;
+                        // 非公式數值格取原值，避免 DataFormatter 依格式進位或轉科學記號
+                        if (cell.getCellType() == CellType.NUMERIC && !DateUtil.isCellDateFormatted(cell)) {
+                            cells[c] = BigDecimal.valueOf(cell.getNumericCellValue())
+                                    .stripTrailingZeros().toPlainString();
+                        } else {
+                            cells[c] = fmt.formatCellValue(cell).trim();
+                        }
                     }
                 }
                 lines.add(cells);
@@ -144,7 +153,7 @@ public class ForecastTemplateParser {
             String line;
             boolean first = true;
             while ((line = reader.readLine()) != null) {
-                if (first && line.startsWith("﻿")) line = line.substring(1);
+                if (first && line.startsWith("\uFEFF")) line = line.substring(1);
                 first = false;
                 lines.add(padTrim(splitCsvLine(line)));
             }

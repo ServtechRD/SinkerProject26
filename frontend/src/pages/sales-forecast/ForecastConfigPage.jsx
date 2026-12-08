@@ -152,7 +152,8 @@ export default function ForecastConfigPage() {
                         <span className="badge--reopen">補登中 {c.activeReopenCount} 通路</span>
                       )}
                     </td>
-                    <td>{formatTaipeiDateTime(c.closedAt)}</td>
+                    {/* 檔期的 closedAt 以台灣時間儲存，單月沿用 UTC */}
+                    <td>{isPeriod ? formatLocalDateTime(c.closedAt) : formatTaipeiDateTime(c.closedAt)}</td>
                     {canEdit && (
                       <td className="actions-cell">
                         <button

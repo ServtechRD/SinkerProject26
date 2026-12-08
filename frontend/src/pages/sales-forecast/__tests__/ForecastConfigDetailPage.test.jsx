@@ -153,6 +153,11 @@ describe('ForecastConfigDetailPage 檔期', () => {
     expect(getFormDetail).not.toHaveBeenCalled()
   })
 
+  it('檔期結束時間以台灣時間原樣顯示，不再 +8 小時', async () => {
+    renderPage(undefined, 'period')
+    expect(await screen.findByText(/結束於 2026\/12\/09 16:00/)).toBeInTheDocument()
+  })
+
   it('異動紀錄多一欄月份', async () => {
     renderPage(undefined, 'period')
     const logTable = await screen.findByRole('table', { name: '異動紀錄' })

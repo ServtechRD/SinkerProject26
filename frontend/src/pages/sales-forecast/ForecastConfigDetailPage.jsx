@@ -106,7 +106,7 @@ export default function ForecastConfigDetailPage({ kind = 'month' }) {
             </span>{' '}
             截止時間 {formatLocalDateTime(config.autoCloseAt)}
             {config.isClosed &&
-              `（${detail.closeType === 'MANUAL' ? '生管手動結束' : '系統自動截止'}，結束於 ${formatTaipeiDateTime(config.closedAt)}）`}
+              `（${detail.closeType === 'MANUAL' ? '生管手動結束' : '系統自動截止'}，結束於 ${period ? formatLocalDateTime(config.closedAt) : formatTaipeiDateTime(config.closedAt)}）`}
           </p>
 
           <section className="fc-detail-section">

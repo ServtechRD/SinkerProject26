@@ -193,4 +193,17 @@ describe('ForecastConfigPage', () => {
     ).toBeInTheDocument()
     expect(screen.getByRole('button', { name: '新增檔期' })).toBeInTheDocument()
   })
+
+  it('已結束檔期的結束時間以台灣時間原樣顯示，不再 +8 小時', async () => {
+    listConfigs.mockResolvedValue([])
+    listPeriods.mockResolvedValue([
+      {
+        id: 5, name: '2027 CNY', startMonth: '202611', endMonth: '202702',
+        months: ['202611', '202612', '202701', '202702'],
+        autoCloseAt: '2026-10-31T00:00:00', isClosed: true, closedAt: '2026-12-09T16:00:00', activeReopenCount: 0,
+      },
+    ])
+    renderPage({ permissions: ['sales_forecast_config.view', 'sales_forecast_config.edit'] })
+    expect(await screen.findByText('2026/12/09 16:00')).toBeInTheDocument()
+  })
 })

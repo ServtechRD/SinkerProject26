@@ -91,10 +91,10 @@ const periodOption = {
 }
 const mockPeriodOptions = [monthOption('202602'), monthOption('202601'), monthOption('202512'), periodOption]
 
-// 在預估期間輸入框輸入單月 label（YYYYMM 轉成 label）
+// 在預估期間下拉選擇單月（YYYYMM 轉成 ref）
 function pickPeriod(month) {
   fireEvent.change(screen.getByLabelText('預估期間', { exact: false }), {
-    target: { value: monthOption(month).label },
+    target: { value: monthOption(month).ref },
   })
 }
 
@@ -248,7 +248,7 @@ describe('ForecastUploadPage', () => {
     listConfigs.mockResolvedValue(mockConfigs)
     renderPage({ permissions: ['sales_forecast.upload'], channels: ['康達盛通'] })
     await waitFor(() => expect(screen.getByLabelText('預估期間', { exact: false })).toBeInTheDocument())
-    fireEvent.change(screen.getByLabelText('預估期間', { exact: false }), { target: { value: periodOption.label } })
+    fireEvent.change(screen.getByLabelText('預估期間', { exact: false }), { target: { value: periodOption.ref } })
     await user.selectOptions(screen.getByLabelText('通路', { exact: false }), '康達盛通')
 
     expect(screen.queryByRole('heading', { name: '上傳結果' })).not.toBeInTheDocument()
@@ -262,20 +262,20 @@ describe('ForecastUploadPage', () => {
     expect(getForecastVersions).not.toHaveBeenCalled()
   })
 
-  it('期間輸入中間態不清通路；同一 ref 重選保留，選另一期間才清空', async () => {
+  it('選回預設選項不清通路；同一 ref 重選保留，選另一期間才清空', async () => {
     const user = userEvent.setup()
     listConfigs.mockResolvedValue(mockConfigs)
     renderPage({ permissions: ['sales_forecast.upload'], channels: ['康達盛通'] })
     await waitFor(() => expect(screen.getByLabelText('預估期間', { exact: false })).toBeInTheDocument())
-    const periodInput = screen.getByLabelText('預估期間', { exact: false })
+    const periodSelect = screen.getByLabelText('預估期間', { exact: false })
     pickPeriod('202601')
     await user.selectOptions(screen.getByLabelText('通路', { exact: false }), '康達盛通')
 
-    // 打到不完整文字：已選通路保留
-    fireEvent.change(periodInput, { target: { value: '2026-0' } })
+    // 選回「請選擇預估期間」：已選通路保留
+    fireEvent.change(periodSelect, { target: { value: '' } })
     expect(screen.getByLabelText('通路', { exact: false })).toHaveValue('康達盛通')
 
-    // 選回同一個 label：通路仍保留
+    // 選回同一個期間：通路仍保留
     pickPeriod('202601')
     expect(screen.getByLabelText('通路', { exact: false })).toHaveValue('康達盛通')
 
@@ -309,7 +309,7 @@ describe('ForecastUploadPage', () => {
     expect(screen.queryByRole('option', { name: '康達盛通' })).not.toBeInTheDocument()
   })
 
-  it('renders form with open months only', async () => {
+  it('預估期間下拉列出全部單月與檔期選項', async () => {
     listConfigs.mockResolvedValue(mockConfigs)
     renderPage({ permissions: ['sales_forecast.upload'], channels: ['康達盛通'] })
 
@@ -317,8 +317,9 @@ describe('ForecastUploadPage', () => {
       expect(screen.getByLabelText('預估期間', { exact: false })).toBeInTheDocument()
     })
 
-    expect(screen.getByLabelText('預估期間', { exact: false })).toBeInTheDocument()
-    const labels = [...document.querySelectorAll('datalist option')].map((o) => o.value)
+    const select = screen.getByLabelText('預估期間', { exact: false })
+    await waitFor(() => expect(select.querySelectorAll('option').length).toBe(mockPeriodOptions.length + 1))
+    const labels = [...select.querySelectorAll('option')].slice(1).map((o) => o.textContent)
     expect(labels).toEqual(mockPeriodOptions.map((o) => o.label))
   })
 
@@ -535,7 +536,7 @@ describe('ForecastUploadPage', () => {
       expect(screen.getByText('成功上傳 100 筆資料')).toBeInTheDocument()
     })
 
-    expect(monthSelect.value).toBe('2026-01（單月）')
+    expect(monthSelect.value).toBe('M:202601')
     expect(channelSelect.value).toBe('康達盛通')
   })
 
@@ -1130,7 +1131,7 @@ describe('ForecastUploadPage', () => {
 
     async function openPeriodGrid(user) {
       await waitFor(() => expect(screen.getByLabelText('預估期間', { exact: false })).toBeInTheDocument())
-      fireEvent.change(screen.getByLabelText('預估期間', { exact: false }), { target: { value: periodOption.label } })
+      fireEvent.change(screen.getByLabelText('預估期間', { exact: false }), { target: { value: periodOption.ref } })
       await user.selectOptions(screen.getByLabelText('通路', { exact: false }), '康達盛通')
       await user.click(screen.getByRole('button', { name: '查詢' }))
     }

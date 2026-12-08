@@ -8,24 +8,25 @@ const options = [
 ]
 
 describe('PeriodSelect', () => {
-  it('datalist 列出全部 label', () => {
+  it('以原生下拉列出預設選項與全部 label', () => {
     render(<PeriodSelect options={options} value={null} onChange={vi.fn()} />)
-    const labels = [...document.querySelectorAll('datalist option')].map((o) => o.value)
-    expect(labels).toEqual(options.map((o) => o.label))
-    expect(screen.getByLabelText('*預估期間（輸入關鍵字查詢）')).toBeInTheDocument()
+    const select = screen.getByLabelText('*預估期間')
+    expect(select.tagName).toBe('SELECT')
+    const labels = [...select.querySelectorAll('option')].map((o) => o.textContent)
+    expect(labels).toEqual(['請選擇預估期間', ...options.map((o) => o.label)])
   })
 
-  it('輸入完整 label 時回傳該 option', () => {
+  it('選擇選項時回傳該 option', () => {
     const onChange = vi.fn()
     render(<PeriodSelect options={options} value={null} onChange={onChange} />)
-    fireEvent.change(screen.getByLabelText('*預估期間（輸入關鍵字查詢）'), { target: { value: '2027-03（單月）' } })
-    expect(onChange).toHaveBeenLastCalledWith(options[0])
+    fireEvent.change(screen.getByLabelText('*預估期間'), { target: { value: 'P:5' } })
+    expect(onChange).toHaveBeenLastCalledWith(options[1])
   })
 
-  it('輸入不屬於任何 label 的文字時回傳 null', () => {
+  it('選回預設選項時回傳 null', () => {
     const onChange = vi.fn()
-    render(<PeriodSelect options={options} value={null} onChange={onChange} />)
-    fireEvent.change(screen.getByLabelText('*預估期間（輸入關鍵字查詢）'), { target: { value: '不存在' } })
+    render(<PeriodSelect options={options} value={options[0]} onChange={onChange} />)
+    fireEvent.change(screen.getByLabelText('*預估期間'), { target: { value: '' } })
     expect(onChange).toHaveBeenLastCalledWith(null)
   })
 })

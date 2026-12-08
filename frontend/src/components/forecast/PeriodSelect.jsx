@@ -1,43 +1,23 @@
-import { useState } from 'react'
-
 /**
- * 預估期間關鍵字選單：input + datalist（原生依 label 包含關鍵字過濾）。
- * 輸入文字完全等於某個 label 時回傳該 option，否則回傳 null。
+ * 預估期間下拉選單：沿用原月份下拉的原生 select 樣式，選項含單月與檔期。
+ * 選中時回傳該 option，選回「請選擇預估期間」時回傳 null。
  */
 export default function PeriodSelect({ options, value, onChange, id = 'period-select' }) {
-  const [text, setText] = useState(value?.label ?? '')
-  const [syncedLabel, setSyncedLabel] = useState(value?.label)
-  const listId = `${id}-list`
-
-  // value 變成另一個有值選項時同步輸入文字；value 為 null（打字中間態）不動，避免清掉使用者輸入
-  // 在 render 期間依前值調整 state，避免 effect 內 setState 造成連鎖重繪
-  if (value?.label && value.label !== syncedLabel) {
-    setSyncedLabel(value.label)
-    setText(value.label)
-  }
-
   function handleChange(e) {
-    const t = e.target.value
-    setText(t)
-    onChange(options.find((o) => o.label === t) || null)
+    onChange(options.find((o) => o.ref === e.target.value) || null)
   }
 
   return (
     <>
-      <label htmlFor={id}>*預估期間（輸入關鍵字查詢）</label>
-      <input
-        id={id}
-        list={listId}
-        className="form-input"
-        autoComplete="off"
-        value={text}
-        onChange={handleChange}
-      />
-      <datalist id={listId}>
+      <label htmlFor={id}>*預估期間</label>
+      <select id={id} className="form-select" value={value?.ref ?? ''} onChange={handleChange}>
+        <option value="">請選擇預估期間</option>
         {options.map((o) => (
-          <option key={o.ref} value={o.label} />
+          <option key={o.ref} value={o.ref}>
+            {o.label}
+          </option>
         ))}
-      </datalist>
+      </select>
     </>
   )
 }

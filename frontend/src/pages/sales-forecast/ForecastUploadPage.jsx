@@ -153,6 +153,7 @@ export default function ForecastUploadPage() {
 
   // 請求序號：切換月份或通路時遞增，讓尚未回來的舊查詢失效
   const editStatusSeq = useRef(0)
+  const gridLoadCount = useRef(0)
   useEffect(() => {
     editStatusSeq.current += 1
     setEditStatus(null)
@@ -266,32 +267,57 @@ export default function ForecastUploadPage() {
     setQueryClicked(true)
     setLoadingGrid(true)
     const seq = ++editStatusSeq.current
+    const gridLoadSeq = ++gridLoadCount.current
+    // 檔期成員月由 F131 同步截止、結束與補登（單月端點已擋成員月），故以第一個月代表整個檔期的編輯狀態
     getEditStatus(selectedPeriod.months[0], selectedChannel)
       .then((s) => { if (seq === editStatusSeq.current) setEditStatus(s) })
       .catch(() => { if (seq === editStatusSeq.current) setEditStatus(null) })
     try {
-      setPeriodGrid(await getPeriodGrid(selectedPeriod.ref, selectedChannel))
+      const grid = await getPeriodGrid(selectedPeriod.ref, selectedChannel)
+      if (seq === editStatusSeq.current) setPeriodGrid(grid)
     } catch (err) {
-      toast.error(err.response?.data?.message || '無法載入檔期資料')
-      setPeriodGrid(null)
+      if (seq === editStatusSeq.current) {
+        toast.error(err.response?.data?.message || '無法載入檔期資料')
+        setPeriodGrid(null)
+      }
     } finally {
-      setLoadingGrid(false)
+      // loading 只由最後一次載入收尾（資料是否採用另由 seq 判斷）
+      if (gridLoadSeq === gridLoadCount.current) setLoadingGrid(false)
     }
   }, [selectedPeriod, selectedChannel, toast])
 
   // 檔期儲存：逐月送出，有 id 更新；無 id 且有數量或備註才新增。
   // 某月失敗不中斷其餘月份（已成功的不回滾），結束後彙整錯誤訊息並重新載入表格
   const handleSavePeriodItem = async (values, productCode) => {
+    const row = periodDialog?.row
+    // 編輯：有 id 且數量或備註與原值不同才送（null 與空字串視為相同）；新增：數量非 0 或備註非空才送
+    const toSend = values.filter((v) => {
+      if (!v.id) return v.quantity !== 0 || v.remark
+      const orig = row?.cells?.find((c) => c.month === v.month)
+      return v.quantity !== Number(orig?.quantity ?? 0) || (v.remark || '') !== (orig?.remark || '')
+    })
+    if (!toSend.length) {
+      toast.info('沒有變更')
+      setPeriodDialog(null)
+      return
+    }
     let product = null
-    if (values.some((v) => !v.id && (v.quantity !== 0 || v.remark))) {
-      product = await getProductByCode(productCode).catch(() => null)
+    if (!row || toSend.some((v) => !v.id)) {
+      try {
+        product = await getProductByCode(productCode)
+      } catch (err) {
+        toast.error(err.response?.data?.message || '查詢品號失敗')
+        return
+      }
+      // 新增模式查無品號：丟錯給對話框顯示，不送出也不關閉
+      if (!product && !row) throw new Error('查無此品號')
     }
     const errors = []
-    for (const v of values) {
+    for (const v of toSend) {
       try {
         if (v.id) {
           await updateForecastItem(v.id, { quantity: v.quantity, remark: v.remark })
-        } else if (v.quantity !== 0 || v.remark) {
+        } else {
           await createForecastItem({
             month: v.month,
             channel: selectedChannel,

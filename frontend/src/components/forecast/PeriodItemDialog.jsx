@@ -36,6 +36,9 @@ function DialogBody({ months, row, onClose, onSave }) {
     setSubmitting(true)
     try {
       await onSave(values, productCode)
+    } catch (err) {
+      // 頁面以丟錯回報驗證失敗（如查無品號），留在對話框顯示
+      setError(err.message)
     } finally {
       setSubmitting(false)
     }

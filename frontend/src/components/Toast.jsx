@@ -16,9 +16,10 @@ export function ToastProvider({ children }) {
 
   const success = useCallback((msg) => addToast(msg, 'success'), [addToast])
   const error = useCallback((msg) => addToast(msg, 'error'), [addToast])
+  const info = useCallback((msg) => addToast(msg, 'info'), [addToast])
 
   return (
-    <ToastContext.Provider value={{ success, error }}>
+    <ToastContext.Provider value={{ success, error, info }}>
       {children}
       <div className="toast-container" aria-live="polite">
         {toasts.map((t) => (

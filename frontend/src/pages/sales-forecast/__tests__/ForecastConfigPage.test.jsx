@@ -12,7 +12,12 @@ vi.mock('../../../api/forecastConfig', () => ({
   updateConfig: vi.fn(),
 }))
 
+vi.mock('../../../api/forecastPeriod', () => ({
+  listPeriods: vi.fn(),
+}))
+
 import { listConfigs } from '../../../api/forecastConfig'
+import { listPeriods } from '../../../api/forecastPeriod'
 
 const mockConfigs = [
   {
@@ -57,6 +62,7 @@ function renderPage({ permissions = [], roleCode = 'admin' } = {}) {
 describe('ForecastConfigPage', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    listPeriods.mockResolvedValue([])
   })
 
   it('renders loading spinner during fetch', () => {
@@ -160,5 +166,31 @@ describe('ForecastConfigPage', () => {
     renderPage({ permissions: ['sales_forecast_config.view'] })
     const link = await screen.findByRole('link', { name: '202601' })
     expect(link).toHaveAttribute('href', '/sales-forecast/config/1')
+  })
+
+  it('檔期列顯示於列表，成員月不單獨列出', async () => {
+    listConfigs.mockResolvedValue([
+      { id: 3, month: '202603', periodId: null, autoCloseAt: '2026-03-10T00:00:00', isClosed: false, activeReopenCount: 0 },
+      { id: 4, month: '202611', periodId: 5, autoCloseAt: '2026-10-31T00:00:00', isClosed: false, activeReopenCount: 0 },
+    ])
+    listPeriods.mockResolvedValue([
+      {
+        id: 5, name: '2027 CNY', startMonth: '202611', endMonth: '202702',
+        months: ['202611', '202612', '202701', '202702'],
+        autoCloseAt: '2026-10-31T00:00:00', isClosed: false, closedAt: null, activeReopenCount: 0,
+      },
+    ])
+    renderPage({ permissions: ['sales_forecast_config.view', 'sales_forecast_config.edit'] })
+    expect(await screen.findByText('202603')).toBeInTheDocument()
+    expect(screen.getByText('月份')).toBeInTheDocument()
+    expect(screen.getByText('檔期')).toBeInTheDocument()
+    const link = screen.getByRole('link', { name: '2027 CNY' })
+    expect(link).toHaveAttribute('href', '/sales-forecast/period/5')
+    expect(screen.getByText('2026/11 – 2027/02')).toBeInTheDocument()
+    expect(screen.queryByText('202611')).not.toBeInTheDocument()
+    expect(
+      screen.getByText('檔期內的月份不再另開單月表單；同一月份僅能屬於一張表單（單月或檔期）。')
+    ).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '新增檔期' })).toBeInTheDocument()
   })
 })

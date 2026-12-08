@@ -72,6 +72,7 @@ class FormLogServiceTest {
         assertEquals("陳美玲", result.get(0).operatorName());
         assertEquals("REOPEN", result.get(0).action());
         assertEquals("系統", result.get(1).operatorName());
+        assertEquals("202612", result.get(0).month());
     }
 
     private static SalesForecastFormLog log(int id, FormLogAction action, Long operatorId) {

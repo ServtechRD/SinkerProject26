@@ -87,6 +87,7 @@ class ForecastFormDetailServiceTest {
         FormDetailResponse d = service.getFormDetail(7);
 
         assertEquals("MANUAL", d.closeType());
+        assertNull(d.period());
         assertEquals(TestChannels.NAMES.size(), d.channels().size());
         FormDetailResponse.ChannelStatus carrefour = d.channels().get(TestChannels.NAMES.indexOf("康達盛通"));
         assertEquals(t1, carrefour.salesLastUploadAt());

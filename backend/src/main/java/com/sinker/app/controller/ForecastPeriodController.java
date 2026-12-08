@@ -1,7 +1,11 @@
 package com.sinker.app.controller;
 
 import com.sinker.app.dto.forecast.CreatePeriodRequest;
+import com.sinker.app.dto.forecast.EndPeriodReopenRequest;
+import com.sinker.app.dto.forecast.FormDetailResponse;
+import com.sinker.app.dto.forecast.FormLogDTO;
 import com.sinker.app.dto.forecast.PeriodResponse;
+import com.sinker.app.dto.forecast.ReopenRequest;
 import com.sinker.app.dto.forecast.UpdatePeriodRequest;
 import com.sinker.app.exception.ResourceNotFoundException;
 import com.sinker.app.security.JwtUserPrincipal;
@@ -47,6 +51,38 @@ public class ForecastPeriodController {
             @Valid @RequestBody UpdatePeriodRequest request,
             @AuthenticationPrincipal JwtUserPrincipal principal) {
         return ResponseEntity.ok(service.update(id, request, principal.getUserId()));
+    }
+
+    @PostMapping("/{id}/reopen")
+    @PreAuthorize("hasAuthority('sales_forecast_config.reopen')")
+    public ResponseEntity<Void> reopen(
+            @PathVariable Integer id,
+            @Valid @RequestBody ReopenRequest request,
+            @AuthenticationPrincipal JwtUserPrincipal principal) {
+        service.reopen(id, request, principal.getUserId());
+        return ResponseEntity.noContent().build();
+    }
+
+    @PostMapping("/{id}/reopen/end")
+    @PreAuthorize("hasAuthority('sales_forecast_config.reopen')")
+    public ResponseEntity<Void> endReopen(
+            @PathVariable Integer id,
+            @Valid @RequestBody EndPeriodReopenRequest request,
+            @AuthenticationPrincipal JwtUserPrincipal principal) {
+        service.endReopen(id, request.getChannel(), principal.getUserId());
+        return ResponseEntity.noContent().build();
+    }
+
+    @GetMapping("/{id}/detail")
+    @PreAuthorize("hasAuthority('sales_forecast_config.view')")
+    public ResponseEntity<FormDetailResponse> detail(@PathVariable Integer id) {
+        return ResponseEntity.ok(service.detail(id));
+    }
+
+    @GetMapping("/{id}/logs")
+    @PreAuthorize("hasAuthority('sales_forecast_config.view')")
+    public ResponseEntity<List<FormLogDTO>> logs(@PathVariable Integer id) {
+        return ResponseEntity.ok(service.logs(id));
     }
 
     @ExceptionHandler(ResourceNotFoundException.class)

@@ -13,6 +13,7 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -41,6 +42,9 @@ class ForecastPeriodControllerIntegrationTest {
 
     @AfterEach
     void cleanUp() {
+        jdbc.update("DELETE FROM sales_forecast WHERE month IN ('209901','209902')");
+        jdbc.update("DELETE FROM sales_forecast_form_version WHERE month IN ('209901','209902')");
+        jdbc.update("DELETE FROM sales_forecast_reopen_window WHERE month IN ('209901','209902')");
         jdbc.update("DELETE FROM sales_forecast_form_log WHERE month IN ('209901','209902','209903','209904')");
         jdbc.update("DELETE FROM sales_forecast_config WHERE month IN ('209901','209902','209903','209904')");
         jdbc.update("DELETE FROM sales_forecast_period WHERE name LIKE 'IT-%'");
@@ -101,5 +105,56 @@ class ForecastPeriodControllerIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(periodJson("IT-無權限", "209901", "209902")))
                 .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void reopen_thenEnd_appliesToAllMonths() throws Exception {
+        String created = mockMvc.perform(post("/api/sales-forecast/period")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(periodJson("IT-補登", "209901", "209902")))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString(java.nio.charset.StandardCharsets.UTF_8);
+        Integer periodId = com.jayway.jsonpath.JsonPath.read(created, "$.id");
+
+        // 每個月先有一筆生管資料，結束後才會有第 1 版快照可作為補登基礎
+        for (String month : new String[]{"209901", "209902"}) {
+            jdbc.update("INSERT INTO sales_forecast (month, channel, version, category, spec, product_name, product_code, "
+                    + "warehouse_location, quantity, remark, is_modified, created_at, updated_at) "
+                    + "VALUES (?, '全聯', ?, '果凍', '1000g', '蒟蒻果凍', 'P1', 'C425', 10, '', false, NOW(), NOW())",
+                    month, "2099/01/01 10:00:00(全聯)");
+        }
+
+        mockMvc.perform(put("/api/sales-forecast/period/" + periodId)
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"isClosed\":true}"))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(post("/api/sales-forecast/period/" + periodId + "/reopen")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"channels\":[\"全聯\"],\"expiresAt\":\"2099-06-01T18:00\",\"reason\":\"新品追加\"}"))
+                .andExpect(status().isNoContent());
+        assertEquals(2, jdbc.queryForObject("SELECT COUNT(*) FROM sales_forecast_reopen_window "
+                + "WHERE month IN ('209901','209902') AND channel = '全聯' AND ended_at IS NULL", Integer.class));
+
+        mockMvc.perform(get("/api/sales-forecast/period/" + periodId + "/detail")
+                        .header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.period.name").value("IT-補登"))
+                .andExpect(jsonPath("$.channels[?(@.channel=='全聯')].activeWindow.reason").value("新品追加"));
+        mockMvc.perform(get("/api/sales-forecast/period/" + periodId + "/logs")
+                        .header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[?(@.action=='REOPEN')].month").isNotEmpty());
+
+        mockMvc.perform(post("/api/sales-forecast/period/" + periodId + "/reopen/end")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"channel\":\"全聯\"}"))
+                .andExpect(status().isNoContent());
+        assertEquals(2, jdbc.queryForObject("SELECT COUNT(*) FROM sales_forecast_reopen_window "
+                + "WHERE month IN ('209901','209902') AND channel = '全聯' AND ended_at IS NOT NULL", Integer.class));
     }
 }

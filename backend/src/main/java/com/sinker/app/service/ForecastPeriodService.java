@@ -1,11 +1,15 @@
 package com.sinker.app.service;
 
 import com.sinker.app.dto.forecast.CreatePeriodRequest;
+import com.sinker.app.dto.forecast.FormDetailResponse;
+import com.sinker.app.dto.forecast.FormLogDTO;
+import com.sinker.app.dto.forecast.ReopenRequest;
 import com.sinker.app.dto.forecast.PeriodResponse;
 import com.sinker.app.dto.forecast.UpdatePeriodRequest;
 import com.sinker.app.entity.FormLogAction;
 import com.sinker.app.entity.SalesForecastConfig;
 import com.sinker.app.entity.SalesForecastPeriod;
+import com.sinker.app.entity.SalesForecastReopenWindow;
 import com.sinker.app.exception.ResourceNotFoundException;
 import com.sinker.app.repository.SalesForecastConfigRepository;
 import com.sinker.app.repository.SalesForecastPeriodRepository;
@@ -16,7 +20,10 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
+import java.util.Optional;
 import java.util.stream.Collectors;
 
 /**
@@ -30,17 +37,29 @@ public class ForecastPeriodService {
     private final SalesForecastConfigRepository configRepository;
     private final SalesForecastConfigService configService;
     private final SalesForecastReopenWindowRepository windowRepository;
+    private final ReopenService reopenService;
+    private final ForecastFormDetailService formDetailService;
+    private final ForecastEditGuard editGuard;
+    private final FormLogService formLogService;
     private final Clock clock;
 
     public ForecastPeriodService(SalesForecastPeriodRepository periodRepository,
                                  SalesForecastConfigRepository configRepository,
                                  SalesForecastConfigService configService,
                                  SalesForecastReopenWindowRepository windowRepository,
+                                 ReopenService reopenService,
+                                 ForecastFormDetailService formDetailService,
+                                 ForecastEditGuard editGuard,
+                                 FormLogService formLogService,
                                  Clock clock) {
         this.periodRepository = periodRepository;
         this.configRepository = configRepository;
         this.configService = configService;
         this.windowRepository = windowRepository;
+        this.reopenService = reopenService;
+        this.formDetailService = formDetailService;
+        this.editGuard = editGuard;
+        this.formLogService = formLogService;
         this.clock = clock;
     }
 
@@ -143,6 +162,76 @@ public class ForecastPeriodService {
             periodRepository.save(p);
         }
         return due.size();
+    }
+
+    /** 開放補登：套用到每個成員月，任一月份失敗即整批回滾 */
+    @Transactional
+    public void reopen(Integer periodId, ReopenRequest req, Long userId) {
+        find(periodId);
+        for (SalesForecastConfig m : members(periodId)) {
+            reopenService.open(m.getId(), req, userId);
+        }
+    }
+
+    /** 提前結束某通路的補登：每個成員月各自結束進行中的補登 */
+    @Transactional
+    public void endReopen(Integer periodId, String channel, Long userId) {
+        find(periodId);
+        boolean any = false;
+        for (SalesForecastConfig m : members(periodId)) {
+            Optional<SalesForecastReopenWindow> w = editGuard.activeWindow(m.getMonth(), channel);
+            if (w.isPresent()) {
+                reopenService.end(m.getId(), w.get().getId(), userId);
+                any = true;
+            }
+        }
+        if (!any) {
+            throw new IllegalArgumentException("此通路沒有進行中的補登");
+        }
+    }
+
+    /** 檔期明細：逐成員月取明細後合併（上傳時間取最晚、修正次數加總，補登與設定取第一個成員月） */
+    @Transactional(readOnly = true)
+    public FormDetailResponse detail(Integer periodId) {
+        SalesForecastPeriod period = find(periodId);
+        List<FormDetailResponse> details = members(periodId).stream()
+                .map(m -> formDetailService.getFormDetail(m.getId())).toList();
+        if (details.isEmpty()) {
+            throw new ResourceNotFoundException("Forecast period has no member months: " + periodId);
+        }
+        FormDetailResponse first = details.get(0);
+        List<FormDetailResponse.ChannelStatus> channels = new ArrayList<>();
+        for (int i = 0; i < first.channels().size(); i++) {
+            FormDetailResponse.ChannelStatus base = first.channels().get(i);
+            LocalDateTime sales = base.salesLastUploadAt();
+            LocalDateTime gift = base.giftLastUploadAt();
+            int corrections = base.correctionCount();
+            for (FormDetailResponse d : details.subList(1, details.size())) {
+                FormDetailResponse.ChannelStatus s = d.channels().get(i);
+                sales = latest(sales, s.salesLastUploadAt());
+                gift = latest(gift, s.giftLastUploadAt());
+                corrections += s.correctionCount();
+            }
+            channels.add(new FormDetailResponse.ChannelStatus(
+                    base.channel(), sales, gift, base.activeWindow(), corrections));
+        }
+        return new FormDetailResponse(first.config(), first.closeType(), channels, toResponse(period));
+    }
+
+    /** 檔期異動紀錄：合併各成員月紀錄，新到舊 */
+    @Transactional(readOnly = true)
+    public List<FormLogDTO> logs(Integer periodId) {
+        find(periodId);
+        return members(periodId).stream()
+                .flatMap(m -> formLogService.list(m.getMonth()).stream())
+                .sorted(Comparator.comparing(FormLogDTO::createdAt).reversed())
+                .toList();
+    }
+
+    private static LocalDateTime latest(LocalDateTime a, LocalDateTime b) {
+        if (a == null) return b;
+        if (b == null) return a;
+        return a.isAfter(b) ? a : b;
     }
 
     public SalesForecastPeriod find(Integer id) {

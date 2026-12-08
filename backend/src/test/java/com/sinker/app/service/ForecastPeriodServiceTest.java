@@ -1,6 +1,11 @@
 package com.sinker.app.service;
 
+import com.sinker.app.dto.forecast.ConfigResponse;
 import com.sinker.app.dto.forecast.CreatePeriodRequest;
+import com.sinker.app.dto.forecast.FormDetailResponse;
+import com.sinker.app.dto.forecast.FormLogDTO;
+import com.sinker.app.dto.forecast.ReopenRequest;
+import com.sinker.app.entity.SalesForecastReopenWindow;
 import com.sinker.app.dto.forecast.PeriodResponse;
 import com.sinker.app.dto.forecast.UpdatePeriodRequest;
 import com.sinker.app.entity.FormLogAction;
@@ -38,12 +43,17 @@ class ForecastPeriodServiceTest {
     @Mock private SalesForecastConfigRepository configRepository;
     @Mock private SalesForecastConfigService configService;
     @Mock private SalesForecastReopenWindowRepository windowRepository;
+    @Mock private ReopenService reopenService;
+    @Mock private ForecastFormDetailService formDetailService;
+    @Mock private ForecastEditGuard editGuard;
+    @Mock private FormLogService formLogService;
 
     private ForecastPeriodService service;
 
     @BeforeEach
     void setUp() {
-        service = new ForecastPeriodService(periodRepository, configRepository, configService, windowRepository, CLOCK);
+        service = new ForecastPeriodService(periodRepository, configRepository, configService, windowRepository,
+                reopenService, formDetailService, editGuard, formLogService, CLOCK);
     }
 
     private CreatePeriodRequest createReq(String start, String end) {
@@ -194,5 +204,122 @@ class ForecastPeriodServiceTest {
         assertEquals(NOW, p.getClosedAt());
         verify(periodRepository).save(p);
         verify(configService, never()).closeMonth(any(), any(), any(), any());
+    }
+
+    /** 成員月 id 依序 11..14 */
+    private List<SalesForecastConfig> membersWithIds() {
+        List<SalesForecastConfig> ms = members();
+        for (int i = 0; i < ms.size(); i++) {
+            ms.get(i).setId(11 + i);
+        }
+        return ms;
+    }
+
+    private ReopenRequest reopenReq() {
+        ReopenRequest r = new ReopenRequest();
+        r.setChannels(List.of("全聯"));
+        r.setExpiresAt("2026-10-05T18:00");
+        r.setReason("新品追加");
+        return r;
+    }
+
+    @Test
+    void reopen_callsReopenServiceForEachMember() {
+        when(periodRepository.findById(5)).thenReturn(Optional.of(period(true)));
+        when(configRepository.findByPeriodIdOrderByMonthAsc(5)).thenReturn(membersWithIds());
+        ReopenRequest req = reopenReq();
+
+        service.reopen(5, req, 7L);
+
+        ArgumentCaptor<Integer> ids = ArgumentCaptor.forClass(Integer.class);
+        verify(reopenService, times(4)).open(ids.capture(), same(req), eq(7L));
+        assertEquals(List.of(11, 12, 13, 14), ids.getAllValues());
+    }
+
+    @Test
+    void reopen_memberFails_propagates() {
+        when(periodRepository.findById(5)).thenReturn(Optional.of(period(true)));
+        when(configRepository.findByPeriodIdOrderByMonthAsc(5)).thenReturn(membersWithIds());
+        ReopenRequest req = reopenReq();
+        // 第 1 次成功、第 2 次（第 2 個成員月）拋例外
+        doNothing().doThrow(new IllegalArgumentException("已在補登中"))
+                .when(reopenService).open(anyInt(), any(), any());
+
+        assertThrows(IllegalArgumentException.class, () -> service.reopen(5, req, 7L));
+    }
+
+    private SalesForecastReopenWindow window(int id) {
+        SalesForecastReopenWindow w = new SalesForecastReopenWindow();
+        w.setId(id);
+        return w;
+    }
+
+    @Test
+    void endReopen_endsActiveWindowOfEachMember() {
+        when(periodRepository.findById(5)).thenReturn(Optional.of(period(true)));
+        when(configRepository.findByPeriodIdOrderByMonthAsc(5)).thenReturn(membersWithIds());
+        String[] months = {"202611", "202612", "202701", "202702"};
+        for (int i = 0; i < 4; i++) {
+            when(editGuard.activeWindow(months[i], "全聯")).thenReturn(Optional.of(window(100 + i)));
+        }
+
+        service.endReopen(5, "全聯", 7L);
+
+        for (int i = 0; i < 4; i++) {
+            verify(reopenService).end(11 + i, 100 + i, 7L);
+        }
+    }
+
+    @Test
+    void endReopen_noActiveWindow_throws() {
+        when(periodRepository.findById(5)).thenReturn(Optional.of(period(true)));
+        when(configRepository.findByPeriodIdOrderByMonthAsc(5)).thenReturn(membersWithIds());
+        when(editGuard.activeWindow(anyString(), eq("全聯"))).thenReturn(Optional.empty());
+
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
+                () -> service.endReopen(5, "全聯", 7L));
+
+        assertEquals("此通路沒有進行中的補登", ex.getMessage());
+        verify(reopenService, never()).end(any(), any(), any());
+    }
+
+    private FormDetailResponse detailOf(String month, LocalDateTime salesAt, int corrections) {
+        SalesForecastConfig c = new SalesForecastConfig();
+        c.setMonth(month);
+        return new FormDetailResponse(ConfigResponse.fromEntity(c), "AUTO",
+                List.of(new FormDetailResponse.ChannelStatus("全聯", salesAt, null, null, corrections)), null);
+    }
+
+    @Test
+    void detail_mergesChannelStatusAcrossMembers() {
+        when(periodRepository.findById(5)).thenReturn(Optional.of(period(true)));
+        when(configRepository.findByPeriodIdOrderByMonthAsc(5)).thenReturn(membersWithIds().subList(0, 2));
+        when(formDetailService.getFormDetail(11))
+                .thenReturn(detailOf("202611", LocalDateTime.of(2026, 12, 8, 9, 0), 1));
+        when(formDetailService.getFormDetail(12))
+                .thenReturn(detailOf("202612", LocalDateTime.of(2026, 12, 9, 9, 0), 2));
+
+        FormDetailResponse d = service.detail(5);
+
+        assertNotNull(d.period());
+        assertEquals("202611", d.config().getMonth());
+        assertEquals("AUTO", d.closeType());
+        FormDetailResponse.ChannelStatus ch = d.channels().get(0);
+        assertEquals(LocalDateTime.of(2026, 12, 9, 9, 0), ch.salesLastUploadAt());
+        assertEquals(3, ch.correctionCount());
+    }
+
+    @Test
+    void logs_mergesMemberLogsNewestFirst_withMonth() {
+        when(periodRepository.findById(5)).thenReturn(Optional.of(period(true)));
+        when(configRepository.findByPeriodIdOrderByMonthAsc(5)).thenReturn(membersWithIds().subList(0, 2));
+        FormLogDTO a = new FormLogDTO(1, LocalDateTime.of(2026, 12, 8, 9, 0), "系統", "AUTO_CLOSE", null, "x", "202611");
+        FormLogDTO b = new FormLogDTO(2, LocalDateTime.of(2026, 12, 9, 9, 0), "系統", "AUTO_CLOSE", null, "y", "202612");
+        when(formLogService.list("202611")).thenReturn(List.of(a));
+        when(formLogService.list("202612")).thenReturn(List.of(b));
+
+        List<FormLogDTO> r = service.logs(5);
+
+        assertEquals(List.of("202612", "202611"), r.stream().map(FormLogDTO::month).toList());
     }
 }

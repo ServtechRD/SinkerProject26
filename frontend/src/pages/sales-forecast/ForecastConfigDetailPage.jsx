@@ -1,9 +1,10 @@
 import { useState, useEffect, useCallback } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { getFormDetail, getFormLogs, endReopen } from '../../api/forecastConfig'
+import { getPeriodDetail, getPeriodLogs, endPeriodReopen, reopenPeriod } from '../../api/forecastPeriod'
 import { useAuth } from '../../contexts/AuthContext'
 import { useToast } from '../../components/Toast'
-import { formatTaipeiDateTime, formatLocalDateTime, remainingText } from '../../utils/dateTime'
+import { formatTaipeiDateTime, formatLocalDateTime, remainingText, formatMonth } from '../../utils/dateTime'
 import ConfirmDialog from '../../components/ConfirmDialog'
 import ReopenDialog from './ReopenDialog'
 import './ForecastConfig.css'
@@ -20,8 +21,9 @@ function hasPermission(user, perm) {
   return Boolean(user?.permissions && Array.isArray(user.permissions) && user.permissions.includes(perm))
 }
 
-/** 表單明細：月份狀態、各通路上傳／補登狀態、開放補登、異動紀錄 */
-export default function ForecastConfigDetailPage() {
+/** 表單明細：月份狀態、各通路上傳／補登狀態、開放補登、異動紀錄；kind="period" 時為檔期明細 */
+export default function ForecastConfigDetailPage({ kind = 'month' }) {
+  const isPeriod = kind === 'period'
   const { id } = useParams()
   const { user } = useAuth()
   const toast = useToast()
@@ -38,7 +40,9 @@ export default function ForecastConfigDetailPage() {
   const fetchAll = useCallback(async () => {
     setLoading(true)
     try {
-      const [d, l] = await Promise.all([getFormDetail(id), getFormLogs(id)])
+      const [d, l] = await Promise.all(
+        isPeriod ? [getPeriodDetail(id), getPeriodLogs(id)] : [getFormDetail(id), getFormLogs(id)]
+      )
       setDetail(d)
       setLogs(Array.isArray(l) ? l : [])
     } catch (err) {
@@ -47,17 +51,17 @@ export default function ForecastConfigDetailPage() {
     } finally {
       setLoading(false)
     }
-  }, [id, toast])
+  }, [id, isPeriod, toast])
 
   useEffect(() => {
     fetchAll()
   }, [fetchAll])
 
-  async function handleEnd(windowId) {
+  async function handleEnd(windowId, channel) {
     setEndTarget(null)
     setEndingId(windowId)
     try {
-      await endReopen(id, windowId)
+      await (isPeriod ? endPeriodReopen(id, channel) : endReopen(id, windowId))
       toast.success('已結束補登並產生新版本')
       await fetchAll()
     } catch (err) {
@@ -67,14 +71,19 @@ export default function ForecastConfigDetailPage() {
     }
   }
 
-  const config = detail?.config
+  const period = isPeriod ? detail?.period : null
+  // 檔期的狀態與截止時間取自檔期本身，單月取自 config
+  const config = period ?? detail?.config
+  const title = period
+    ? `${period.name}（${formatMonth(period.startMonth)} – ${formatMonth(period.endMonth)}）`
+    : config?.month
 
   return (
     <div className="forecast-page">
       <div className="forecast-page-header">
         <h1>
           <Link to="/sales-forecast/config">銷售預估量-表單設定</Link>
-          {config && ` > ${config.month}`}
+          {config && ` > ${title}`}
         </h1>
         {config?.isClosed && canReopen && (
           <button type="button" className="btn btn--primary" onClick={() => setReopenOpen(true)}>
@@ -156,6 +165,7 @@ export default function ForecastConfigDetailPage() {
                 <table className="forecast-table" aria-label="異動紀錄">
                   <thead>
                     <tr>
+                      {isPeriod && <th>月份</th>}
                       <th>時間</th>
                       <th>操作者</th>
                       <th>動作</th>
@@ -166,6 +176,7 @@ export default function ForecastConfigDetailPage() {
                   <tbody>
                     {logs.map((l) => (
                       <tr key={l.id}>
+                        {isPeriod && <td>{formatMonth(l.month)}</td>}
                         <td>{formatLocalDateTime(l.createdAt)}</td>
                         <td>{l.operatorName}</td>
                         <td>{ACTION_LABELS[l.action] ?? l.action}</td>
@@ -182,7 +193,8 @@ export default function ForecastConfigDetailPage() {
           <ReopenDialog
             open={reopenOpen}
             configId={id}
-            month={config.month}
+            onSubmit={isPeriod ? (p) => reopenPeriod(id, p) : undefined}
+            month={period ? period.name : config.month}
             channels={detail.channels}
             onClose={() => setReopenOpen(false)}
             onSuccess={() => {
@@ -195,7 +207,7 @@ export default function ForecastConfigDetailPage() {
             open={endTarget !== null}
             title={`確定要提前結束『${endTarget?.channel}』的補登嗎？`}
             message="結束後會以業務補登的數字產生新的生管版本，該通路先前的生管修正將被覆蓋。"
-            onConfirm={() => handleEnd(endTarget.windowId)}
+            onConfirm={() => handleEnd(endTarget.windowId, endTarget.channel)}
             onCancel={() => setEndTarget(null)}
             confirmText="確定結束"
             confirmButtonClass="btn--primary"

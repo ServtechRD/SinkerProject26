@@ -78,4 +78,22 @@ describe('ReopenDialog', () => {
     fireEvent.click(screen.getByRole('button', { name: '確認開放' }))
     expect(await screen.findByText('補登期限不可超過 2026/12/15 08:00')).toBeInTheDocument()
   })
+
+  it('傳入 onSubmit 時改呼叫 onSubmit 而非 reopenChannels', async () => {
+    const onSubmit = vi.fn().mockResolvedValue()
+    const onSuccess = vi.fn()
+    render(
+      <ToastProvider>
+        <ReopenDialog open configId="7" month="2027 CNY" channels={channels}
+          onClose={vi.fn()} onSuccess={onSuccess} onSubmit={onSubmit} />
+      </ToastProvider>
+    )
+    fireEvent.click(screen.getByLabelText('愛買'))
+    fireEvent.change(screen.getByLabelText('補登截止時間'), { target: { value: '2026-12-12T18:00' } })
+    fireEvent.change(screen.getByLabelText('開放原因'), { target: { value: 'x' } })
+    fireEvent.click(screen.getByRole('button', { name: '確認開放' }))
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledWith({ channels: ['愛買'], expiresAt: '2026-12-12T18:00', reason: 'x' }))
+    expect(reopenChannels).not.toHaveBeenCalled()
+    expect(onSuccess).toHaveBeenCalled()
+  })
 })

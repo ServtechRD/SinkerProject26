@@ -3,8 +3,8 @@ import { reopenChannels } from '../../api/forecastConfig'
 import { useToast } from '../../components/Toast'
 import './ForecastConfig.css'
 
-/** 開放補登：通路可複選、共用一個補登截止時間與原因；期限不設上限，由生管決定 */
-export default function ReopenDialog({ open, configId, month, channels, onClose, onSuccess }) {
+/** 開放補登（onSubmit 可替換送出函式，檔期用）：通路可複選、共用一個補登截止時間與原因；期限不設上限，由生管決定 */
+export default function ReopenDialog({ open, configId, month, channels, onClose, onSuccess, onSubmit }) {
   const toast = useToast()
   const [selected, setSelected] = useState([])
   const [expiresAt, setExpiresAt] = useState('')
@@ -38,7 +38,8 @@ export default function ReopenDialog({ open, configId, month, channels, onClose,
     try {
       // 依畫面通路順序送出
       const ordered = channels.map((c) => c.channel).filter((c) => selected.includes(c))
-      await reopenChannels(configId, { channels: ordered, expiresAt, reason: reason.trim() })
+      const payload = { channels: ordered, expiresAt, reason: reason.trim() }
+      await (onSubmit ? onSubmit(payload) : reopenChannels(configId, payload))
       toast.success('已開放補登')
       reset()
       onSuccess()

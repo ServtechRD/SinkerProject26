@@ -47,6 +47,7 @@ export default function AppRoutes() {
         <Route path="roles/:id/edit" element={<RoleEditPage />} />
         <Route path="sales-forecast/config" element={<ForecastConfigPage />} />
         <Route path="sales-forecast/config/:id" element={<ForecastConfigDetailPage />} />
+        <Route path="sales-forecast/period/:id" element={<ForecastConfigDetailPage kind="period" />} />
         <Route path="sales-forecast/upload" element={<ForecastUploadPage />} />
         <Route path="gift-sales-forecast/upload" element={<GiftForecastUploadPage />} />
         <Route path="sales-forecast/integration" element={<ForecastIntegrationPage />} />

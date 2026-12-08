@@ -56,14 +56,14 @@ public class SalesForecastUploadController {
     @PreAuthorize("hasAuthority('sales_forecast.upload')")
     public ResponseEntity<UploadResponse> upload(
             @RequestParam("file") MultipartFile file,
-            @RequestParam("month") String month,
+            @RequestParam("periodRef") String periodRef,
             @RequestParam("channel") String channel,
             @AuthenticationPrincipal JwtUserPrincipal principal) {
 
-        log.info("POST /api/sales-forecast/upload - user={}, month={}, channel={}",
-                principal.getUserId(), month, channel);
+        log.info("POST /api/sales-forecast/upload - user={}, periodRef={}, channel={}",
+                principal.getUserId(), periodRef, channel);
 
-        UploadResponse response = uploadService.upload(file, month, channel,
+        UploadResponse response = uploadService.upload(file, periodRef, channel,
                 principal.getUserId(), principal.getRoleCode());
 
         return ResponseEntity.ok(response);

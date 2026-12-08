@@ -10,7 +10,9 @@ import com.sinker.app.exception.ExcelParseException;
 import com.sinker.app.exception.ResourceNotFoundException;
 import com.sinker.app.repository.SalesForecastConfigRepository;
 import com.sinker.app.repository.SalesForecastRepository;
-import com.sinker.app.service.ExcelParserService.SalesForecastRow;
+import com.sinker.app.service.ForecastPeriodResolver.Resolved;
+import com.sinker.app.service.ForecastTemplateParser.MonthValue;
+import com.sinker.app.service.ForecastTemplateParser.TemplateRow;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -27,6 +29,7 @@ import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneId;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
@@ -40,7 +43,8 @@ class SalesForecastUploadServiceTest {
 
     @Mock private SalesForecastRepository forecastRepository;
     @Mock private SalesForecastConfigRepository configRepository;
-    @Mock private ExcelParserService excelParserService;
+    @Mock private ForecastPeriodResolver periodResolver;
+    @Mock private ForecastTemplateParser templateParser;
     @Mock private ErpProductService erpProductService;
     @Mock private JdbcTemplate jdbcTemplate;
     @Mock private ForecastEditGuard editGuard;
@@ -51,12 +55,15 @@ class SalesForecastUploadServiceTest {
     private static final String ROLE_SALES = "sales";
     private static final String ROLE_ADMIN = "admin";
     private static final String MONTH = "202601";
+    private static final String MONTH2 = "202602";
+    private static final String REF = "M:202601";
+    private static final String PERIOD_REF = "P:5";
     private static final String CHANNEL = "康達盛通";
 
     @BeforeEach
     void setUp() {
         service = new SalesForecastUploadService(forecastRepository, configRepository,
-                excelParserService, erpProductService, jdbcTemplate, editGuard, TestChannels.PROPS, new RemarkWriter(Clock.fixed(Instant.parse("2026-12-10T00:00:00Z"), ZoneId.of("Asia/Taipei"))));
+                periodResolver, templateParser, erpProductService, jdbcTemplate, editGuard, TestChannels.PROPS, new RemarkWriter(Clock.fixed(Instant.parse("2026-12-10T00:00:00Z"), ZoneId.of("Asia/Taipei"))));
         when(erpProductService.findProduct(anyString())).thenAnswer(inv -> {
             String code = inv.getArgument(0);
             ProductDTO dto = new ProductDTO();
@@ -67,6 +74,13 @@ class SalesForecastUploadServiceTest {
             dto.setWarehouseLocation("A01");
             return Optional.of(dto);
         });
+        when(periodResolver.resolve(REF)).thenReturn(new Resolved(REF, "2026-01（單月）", List.of(MONTH)));
+        when(periodResolver.resolve(PERIOD_REF))
+                .thenReturn(new Resolved(PERIOD_REF, "[檔期] X", List.of(MONTH, MONTH2)));
+        when(configRepository.findByMonth(anyString())).thenAnswer(inv -> Optional.of(openConfig(inv.getArgument(0))));
+        when(jdbcTemplate.queryForObject(anyString(), eq(Integer.class), any(), any())).thenReturn(1);
+        when(erpProductService.validateProduct(anyString())).thenReturn(true);
+        when(forecastRepository.saveAll(anyList())).thenAnswer(i -> i.getArguments()[0]);
     }
 
     private MockMultipartFile dummyFile() {
@@ -75,43 +89,37 @@ class SalesForecastUploadServiceTest {
                 "dummy".getBytes());
     }
 
-    private SalesForecastConfig openConfig() {
+    private SalesForecastConfig openConfig(String month) {
         SalesForecastConfig cfg = new SalesForecastConfig();
-        cfg.setMonth(MONTH);
+        cfg.setMonth(month);
         cfg.setIsClosed(false);
         return cfg;
     }
 
-    private SalesForecastConfig closedConfig() {
-        SalesForecastConfig cfg = new SalesForecastConfig();
-        cfg.setMonth(MONTH);
-        cfg.setIsClosed(true);
-        return cfg;
-    }
-
-    private List<SalesForecastRow> makeRows(int count) {
-        List<SalesForecastRow> rows = new java.util.ArrayList<>();
+    /** 產生單月 count 列，每列只有一個月份值 */
+    private List<TemplateRow> makeRows(int count) {
+        List<TemplateRow> rows = new ArrayList<>();
         for (int i = 1; i <= count; i++) {
-            rows.add(new SalesForecastRow(
-                    "飲料類", "600ml*24入", "P00" + i, "商品" + i, "A0" + i,
-                    new BigDecimal("100.50"), "", i + 1));
+            rows.add(new TemplateRow(i + 3, "P00" + i, "商品" + i,
+                    List.of(new MonthValue(MONTH, new BigDecimal("100.50"), ""))));
         }
         return rows;
     }
 
+    private void stubParse(String ref, List<TemplateRow> rows) {
+        // ref 僅供閱讀；解析器以 anyList 比對月份
+        when(templateParser.parse(any(), anyList())).thenReturn(rows);
+    }
+
     @Test
     void testUpload_Success() {
-        when(configRepository.findByMonth(MONTH)).thenReturn(Optional.of(openConfig()));
-        when(jdbcTemplate.queryForObject(anyString(), eq(Integer.class), eq(USER_ID), eq(CHANNEL)))
-                .thenReturn(1);
-        when(excelParserService.parse(any())).thenReturn(makeRows(5));
-        when(erpProductService.validateProduct(anyString())).thenReturn(true);
-        when(forecastRepository.saveAll(anyList())).thenAnswer(i -> i.getArguments()[0]);
+        stubParse(REF, makeRows(5));
 
-        UploadResponse response = service.upload(dummyFile(), MONTH, CHANNEL, USER_ID, ROLE_SALES);
+        UploadResponse response = service.upload(dummyFile(), REF, CHANNEL, USER_ID, ROLE_SALES);
 
         assertEquals(5, response.getRowsProcessed());
         assertEquals(MONTH, response.getMonth());
+        assertEquals(List.of(MONTH), response.getMonths());
         assertEquals(CHANNEL, response.getChannel());
         assertNotNull(response.getVersion());
         assertTrue(response.getVersion().endsWith("(" + CHANNEL + ")"));
@@ -123,27 +131,21 @@ class SalesForecastUploadServiceTest {
 
     @Test
     void testUpload_AdminBypassesChannelCheck() {
-        when(configRepository.findByMonth(MONTH)).thenReturn(Optional.of(openConfig()));
-        when(excelParserService.parse(any())).thenReturn(makeRows(3));
-        when(erpProductService.validateProduct(anyString())).thenReturn(true);
-        when(forecastRepository.saveAll(anyList())).thenAnswer(i -> i.getArguments()[0]);
+        stubParse(REF, makeRows(3));
 
-        // Admin role → no channel ownership check
-        UploadResponse response = service.upload(dummyFile(), MONTH, CHANNEL, USER_ID, ROLE_ADMIN);
+        UploadResponse response = service.upload(dummyFile(), REF, CHANNEL, USER_ID, ROLE_ADMIN);
 
         assertEquals(3, response.getRowsProcessed());
-        // jdbcTemplate should NOT be called for admin
         verify(jdbcTemplate, never()).queryForObject(anyString(), eq(Integer.class), any(), any());
     }
 
     @Test
     void testUpload_MonthClosed() {
-        when(configRepository.findByMonth(MONTH)).thenReturn(Optional.of(closedConfig()));
-        doThrow(new org.springframework.security.access.AccessDeniedException("表單已截止"))
+        doThrow(new AccessDeniedException("表單已截止"))
                 .when(editGuard).assertBusinessEditable(any(), anyString());
 
         assertThrows(AccessDeniedException.class,
-                () -> service.upload(dummyFile(), MONTH, CHANNEL, USER_ID, ROLE_SALES));
+                () -> service.upload(dummyFile(), REF, CHANNEL, USER_ID, ROLE_SALES));
     }
 
     @Test
@@ -151,54 +153,58 @@ class SalesForecastUploadServiceTest {
         when(configRepository.findByMonth(MONTH)).thenReturn(Optional.empty());
 
         assertThrows(ResourceNotFoundException.class,
-                () -> service.upload(dummyFile(), MONTH, CHANNEL, USER_ID, ROLE_SALES));
+                () -> service.upload(dummyFile(), REF, CHANNEL, USER_ID, ROLE_SALES));
     }
 
     @Test
     void testUpload_InvalidChannel() {
         assertThrows(IllegalArgumentException.class,
-                () -> service.upload(dummyFile(), MONTH, "InvalidChannel", USER_ID, ROLE_SALES));
+                () -> service.upload(dummyFile(), REF, "InvalidChannel", USER_ID, ROLE_SALES));
     }
 
     @Test
     void testUpload_UserDoesNotOwnChannel() {
-        when(configRepository.findByMonth(MONTH)).thenReturn(Optional.of(openConfig()));
         when(jdbcTemplate.queryForObject(anyString(), eq(Integer.class), eq(USER_ID), eq(CHANNEL)))
                 .thenReturn(0);
 
         assertThrows(AccessDeniedException.class,
-                () -> service.upload(dummyFile(), MONTH, CHANNEL, USER_ID, ROLE_SALES));
+                () -> service.upload(dummyFile(), REF, CHANNEL, USER_ID, ROLE_SALES));
+        verify(forecastRepository, never()).deleteBusinessRowsByMonthAndChannel(any(), any());
+    }
+
+    @Test
+    void testUpload_InvalidPeriodRef_propagates() {
+        when(periodResolver.resolve("bad")).thenThrow(new IllegalArgumentException("預估期間格式錯誤"));
+
+        assertThrows(IllegalArgumentException.class,
+                () -> service.upload(dummyFile(), "bad", CHANNEL, USER_ID, ROLE_SALES));
+    }
+
+    @Test
+    void testUpload_InvalidExtension_throws() {
+        MockMultipartFile txt = new MockMultipartFile("file", "test.txt", "text/plain", "x".getBytes());
+
+        assertThrows(IllegalArgumentException.class,
+                () -> service.upload(txt, REF, CHANNEL, USER_ID, ROLE_SALES));
     }
 
     @Test
     void testUpload_ProductValidationFails() {
-        when(configRepository.findByMonth(MONTH)).thenReturn(Optional.of(openConfig()));
-        when(jdbcTemplate.queryForObject(anyString(), eq(Integer.class), eq(USER_ID), eq(CHANNEL)))
-                .thenReturn(1);
-        List<SalesForecastRow> rows = List.of(
-                new SalesForecastRow("飲料類", "spec", "P999", "商品", "A01",
-                        new BigDecimal("100.00"), "", 2)
-        );
-        when(excelParserService.parse(any())).thenReturn(rows);
+        stubParse(REF, List.of(new TemplateRow(4, "P999", "商品",
+                List.of(new MonthValue(MONTH, new BigDecimal("100.00"), "")))));
         when(erpProductService.validateProduct("P999")).thenReturn(false);
 
         ExcelParseException ex = assertThrows(ExcelParseException.class,
-                () -> service.upload(dummyFile(), MONTH, CHANNEL, USER_ID, ROLE_SALES));
+                () -> service.upload(dummyFile(), REF, CHANNEL, USER_ID, ROLE_SALES));
         assertTrue(ex.getMessage().contains("P999"), "Error should mention P999");
     }
 
     @Test
     void testUpload_GeneratesCorrectVersionFormat() {
-        when(configRepository.findByMonth(MONTH)).thenReturn(Optional.of(openConfig()));
-        when(jdbcTemplate.queryForObject(anyString(), eq(Integer.class), eq(USER_ID), eq(CHANNEL)))
-                .thenReturn(1);
-        when(excelParserService.parse(any())).thenReturn(makeRows(1));
-        when(erpProductService.validateProduct(anyString())).thenReturn(true);
-        when(forecastRepository.saveAll(anyList())).thenAnswer(i -> i.getArguments()[0]);
+        stubParse(REF, makeRows(1));
 
-        UploadResponse response = service.upload(dummyFile(), MONTH, CHANNEL, USER_ID, ROLE_SALES);
+        UploadResponse response = service.upload(dummyFile(), REF, CHANNEL, USER_ID, ROLE_SALES);
 
-        // Version format: YYYY/MM/DD HH:MM:SS(channel)
         String version = response.getVersion();
         assertTrue(version.matches("\\d{4}/\\d{2}/\\d{2} \\d{2}:\\d{2}:\\d{2}\\(.+\\)"),
                 "Version should match format YYYY/MM/DD HH:MM:SS(channel): " + version);
@@ -208,23 +214,17 @@ class SalesForecastUploadServiceTest {
 
     @Test
     void testUpload_AllItemsHaveIsModifiedFalse() {
-        when(configRepository.findByMonth(MONTH)).thenReturn(Optional.of(openConfig()));
-        when(jdbcTemplate.queryForObject(anyString(), eq(Integer.class), eq(USER_ID), eq(CHANNEL)))
-                .thenReturn(1);
-        when(excelParserService.parse(any())).thenReturn(makeRows(3));
-        when(erpProductService.validateProduct(anyString())).thenReturn(true);
-        when(forecastRepository.saveAll(anyList())).thenAnswer(i -> i.getArguments()[0]);
+        stubParse(REF, makeRows(3));
 
-        service.upload(dummyFile(), MONTH, CHANNEL, USER_ID, ROLE_SALES);
+        service.upload(dummyFile(), REF, CHANNEL, USER_ID, ROLE_SALES);
 
         @SuppressWarnings("unchecked")
-        ArgumentCaptor<List<com.sinker.app.entity.SalesForecast>> captor =
-                ArgumentCaptor.forClass(List.class);
+        ArgumentCaptor<List<SalesForecast>> captor = ArgumentCaptor.forClass(List.class);
         verify(forecastRepository).saveAll(captor.capture());
 
-        List<com.sinker.app.entity.SalesForecast> saved = captor.getValue();
+        List<SalesForecast> saved = captor.getValue();
         assertEquals(3, saved.size());
-        for (com.sinker.app.entity.SalesForecast sf : saved) {
+        for (SalesForecast sf : saved) {
             assertFalse(Boolean.TRUE.equals(sf.getIsModified()),
                     "All rows should have isModified=false");
         }
@@ -232,27 +232,13 @@ class SalesForecastUploadServiceTest {
 
     @Test
     void testUpload_DeletesOldDataBeforeInsert() {
-        when(configRepository.findByMonth(MONTH)).thenReturn(Optional.of(openConfig()));
-        when(jdbcTemplate.queryForObject(anyString(), eq(Integer.class), eq(USER_ID), eq(CHANNEL)))
-                .thenReturn(1);
-        when(excelParserService.parse(any())).thenReturn(makeRows(2));
-        when(erpProductService.validateProduct(anyString())).thenReturn(true);
-        when(forecastRepository.saveAll(anyList())).thenAnswer(i -> i.getArguments()[0]);
+        stubParse(REF, makeRows(2));
 
-        service.upload(dummyFile(), MONTH, CHANNEL, USER_ID, ROLE_SALES);
+        service.upload(dummyFile(), REF, CHANNEL, USER_ID, ROLE_SALES);
 
-        // Delete should be called before saveAll
         var inOrder = inOrder(forecastRepository);
         inOrder.verify(forecastRepository).deleteBusinessRowsByMonthAndChannel(MONTH, CHANNEL);
         inOrder.verify(forecastRepository).saveAll(anyList());
-    }
-
-    @Test
-    void testUpload_InvalidMonthFormat() {
-        assertThrows(IllegalArgumentException.class,
-                () -> service.upload(dummyFile(), "2026-01", CHANNEL, USER_ID, ROLE_SALES));
-        assertThrows(IllegalArgumentException.class,
-                () -> service.upload(dummyFile(), "ABCDEF", CHANNEL, USER_ID, ROLE_SALES));
     }
 
     @Test
@@ -293,16 +279,12 @@ class SalesForecastUploadServiceTest {
 
     @Test
     void upload_remarkColumn_setsAuthorAndTimeOnlyWhenNonBlank() {
-        SalesForecastConfig cfg = new SalesForecastConfig();
-        cfg.setIsClosed(false);
-        when(configRepository.findByMonth("202601")).thenReturn(Optional.of(cfg));
-        when(jdbcTemplate.queryForObject(anyString(), eq(Integer.class), eq(9L), eq("康達盛通"))).thenReturn(1);
-        when(excelParserService.parse(any())).thenReturn(List.of(
-                new SalesForecastRow("C", "S", "P1", "N", "A01", new BigDecimal("10"), "急單", 2),
-                new SalesForecastRow("C", "S", "P2", "N", "A01", new BigDecimal("10"), "  ", 3)
+        stubParse(REF, List.of(
+                new TemplateRow(4, "P1", "N", List.of(new MonthValue(MONTH, new BigDecimal("10"), "急單"))),
+                new TemplateRow(5, "P2", "N", List.of(new MonthValue(MONTH, new BigDecimal("10"), "  ")))
         ));
-        when(erpProductService.validateProduct(anyString())).thenReturn(true);
-        service.upload(dummyFile(), "202601", "康達盛通", 9L, "sales");
+
+        service.upload(dummyFile(), REF, CHANNEL, 9L, "sales");
 
         @SuppressWarnings("unchecked")
         ArgumentCaptor<List<SalesForecast>> captor = ArgumentCaptor.forClass(List.class);
@@ -315,5 +297,64 @@ class SalesForecastUploadServiceTest {
         assertNull(saved.get(1).getRemark());
         assertNull(saved.get(1).getRemarkBy());
         assertNull(saved.get(1).getRemarkAt());
+    }
+
+    // ---- F132 Task 5：期間內逐月寫入 ----
+
+    @Test
+    void upload_period_writesEachMonthWithNewVersion() {
+        stubParse(PERIOD_REF, List.of(new TemplateRow(4, "P1", "N", List.of(
+                new MonthValue(MONTH, new BigDecimal("10"), "一月備註"),
+                new MonthValue(MONTH2, new BigDecimal("20"), "")))));
+
+        UploadResponse resp = service.upload(dummyFile(), PERIOD_REF, CHANNEL, 9L, ROLE_SALES);
+
+        verify(forecastRepository).deleteBusinessRowsByMonthAndChannel(MONTH, CHANNEL);
+        verify(forecastRepository).deleteBusinessRowsByMonthAndChannel(MONTH2, CHANNEL);
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<SalesForecast>> captor = ArgumentCaptor.forClass(List.class);
+        verify(forecastRepository, times(2)).saveAll(captor.capture());
+        SalesForecast m1 = captor.getAllValues().get(0).get(0);
+        SalesForecast m2 = captor.getAllValues().get(1).get(0);
+        assertEquals(MONTH, m1.getMonth());
+        assertEquals(MONTH2, m2.getMonth());
+        assertEquals(0, new BigDecimal("10").compareTo(m1.getQuantity()));
+        assertEquals(0, new BigDecimal("20").compareTo(m2.getQuantity()));
+        assertEquals(m1.getVersion(), m2.getVersion());
+        assertEquals("一月備註", m1.getRemark());
+        assertEquals(9L, m1.getRemarkBy());
+        assertNull(m2.getRemark());
+        assertEquals(List.of(MONTH, MONTH2), resp.getMonths());
+        assertEquals(MONTH, resp.getMonth());
+        assertEquals(2, resp.getRowsProcessed());
+    }
+
+    @Test
+    void upload_oneMonthLocked_throwsAndWritesNothing() {
+        stubParse(PERIOD_REF, makeRows(1));
+        SalesForecastConfig locked = openConfig(MONTH2);
+        when(configRepository.findByMonth(MONTH2)).thenReturn(Optional.of(locked));
+        doThrow(new AccessDeniedException("表單已截止"))
+                .when(editGuard).assertBusinessEditable(eq(locked), anyString());
+
+        assertThrows(AccessDeniedException.class,
+                () -> service.upload(dummyFile(), PERIOD_REF, CHANNEL, USER_ID, ROLE_SALES));
+
+        verify(forecastRepository, never()).deleteBusinessRowsByMonthAndChannel(any(), any());
+        verify(forecastRepository, never()).saveAll(anyList());
+    }
+
+    @Test
+    void upload_unknownProduct_throwsBeforeWriting() {
+        stubParse(PERIOD_REF, List.of(new TemplateRow(4, "BAD", "N", List.of(
+                new MonthValue(MONTH, BigDecimal.ONE, ""), new MonthValue(MONTH2, BigDecimal.ONE, "")))));
+        when(erpProductService.validateProduct("BAD")).thenReturn(false);
+
+        ExcelParseException ex = assertThrows(ExcelParseException.class,
+                () -> service.upload(dummyFile(), PERIOD_REF, CHANNEL, USER_ID, ROLE_SALES));
+
+        assertTrue(ex.getMessage().contains("BAD"));
+        verify(forecastRepository, never()).deleteBusinessRowsByMonthAndChannel(any(), any());
+        verify(forecastRepository, never()).saveAll(anyList());
     }
 }

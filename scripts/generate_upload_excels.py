@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 Excel Test File Generator for SinkerProject26
-Generates test Excel files for Sales Forecast and Weekly Schedule uploads.
+Generates test Excel files for Sales Forecast (shared template format) and Weekly Schedule uploads.
 """
 
 import os
@@ -12,7 +12,7 @@ from pathlib import Path
 
 try:
     from openpyxl import Workbook
-    from openpyxl.styles import Font
+    from openpyxl.styles import Font, PatternFill
     from openpyxl.utils import get_column_letter
 except ImportError:
     print("ERROR: openpyxl is not installed. Please run: pip install openpyxl")
@@ -64,171 +64,115 @@ def generate_product_code(index):
 
 
 # =============================================================================
-# Sales Forecast Excel Generators
+# Sales Forecast Excel Generators（v4 R2 共用範本格式）
+# 第 1 列「通路：」、第 2 列「預估期間：」、第 3 列表頭、第 4 列起資料；共 11 欄：
+# 品號、品名、4 組（YYYY/MM 箱數、YYYY/MM 備註；不適用組為「（不適用）」）、合計箱數
 # =============================================================================
 
-def create_forecast_ok():
-    """Generate valid sales forecast Excel with 10 rows."""
+FORECAST_CHANNEL = "康達盛通"
+GRAY_FILL = PatternFill("solid", fgColor="D9D9D9")
+
+
+def write_forecast_template(filename, months, rows, period_label):
+    """寫出一份新版共用範本。
+
+    months: 期間月份（"YYYY/MM"，1~4 個）
+    rows: [(品號, 品名, [(箱數, 備註), ...每個月一組])]
+    """
     wb = Workbook()
     ws = wb.active
     ws.title = "Sales Forecast"
 
-    # Header (fixed order)
-    headers = ["中類名稱", "貨品規格", "品號", "品名", "庫位", "箱數小計"]
-    ws.append(headers)
+    ws.cell(1, 1, f"通路：{FORECAST_CHANNEL}")
+    ws.cell(2, 1, f"預估期間：{period_label}")
 
-    # Data rows (10 normal rows)
-    for i in range(1, 11):
-        row = [
-            CATEGORIES[i % len(CATEGORIES)],
-            SPECS[i % len(SPECS)],
-            generate_product_code(i),
-            PRODUCT_NAMES[i % len(PRODUCT_NAMES)],
-            WAREHOUSE_LOCATIONS[i % len(WAREHOUSE_LOCATIONS)],
-            float(Decimal(str(100 + i * 25)) + Decimal("0.50"))
-        ]
-        ws.append(row)
+    headers = ["品號", "品名"]
+    for g in range(4):
+        label = months[g] if g < len(months) else "（不適用）"
+        headers += [f"{label} 箱數", f"{label} 備註"]
+    headers.append("合計箱數")
+    for c, h in enumerate(headers, start=1):
+        cell = ws.cell(3, c, h)
+        cell.font = Font(bold=True)
+        if 2 + 2 * len(months) < c < len(headers):
+            cell.fill = GRAY_FILL
 
-    # Format quantity column
-    for row in range(2, ws.max_row + 1):
-        ws.cell(row, 6).number_format = '0.00'
+    for r, (code, name, values) in enumerate(rows, start=4):
+        ws.cell(r, 1, code)
+        ws.cell(r, 2, name)
+        for g in range(4):
+            qty_col = 3 + 2 * g
+            if g < len(values):
+                qty, remark = values[g]
+                ws.cell(r, qty_col, qty)
+                if remark:
+                    ws.cell(r, qty_col + 1, remark)
+            else:
+                ws.cell(r, qty_col).fill = GRAY_FILL
+                ws.cell(r, qty_col + 1).fill = GRAY_FILL
+        qty_cells = ",".join(f"{get_column_letter(3 + 2 * g)}{r}" for g in range(len(months)))
+        ws.cell(r, 11, f"=SUM({qty_cells})")
 
-    apply_excel_styling(ws)
+    ws.freeze_panes = "A4"
+    for c in range(1, 12):
+        ws.column_dimensions[get_column_letter(c)].width = 16
 
-    filepath = OUTPUT_DIR / "upload_forecast_ok.xlsx"
+    filepath = OUTPUT_DIR / filename
     wb.save(filepath)
     print(f"✅ Created: {filepath}")
 
 
-def create_forecast_missing_required():
-    """Generate Excel with missing required fields (product_code, quantity)."""
-    wb = Workbook()
-    ws = wb.active
-    ws.title = "Sales Forecast"
-
-    headers = ["中類名稱", "貨品規格", "品號", "品名", "庫位", "箱數小計"]
-    ws.append(headers)
-
-    # Row 1: Missing product_code
-    ws.append([CATEGORIES[0], SPECS[0], "", PRODUCT_NAMES[0], WAREHOUSE_LOCATIONS[0], 100.50])
-
-    # Row 2: Missing quantity
-    ws.append([CATEGORIES[1], SPECS[1], generate_product_code(2), PRODUCT_NAMES[1], WAREHOUSE_LOCATIONS[1], None])
-
-    # Row 3: Both missing
-    ws.append([CATEGORIES[2], SPECS[2], "", PRODUCT_NAMES[2], WAREHOUSE_LOCATIONS[2], None])
-
-    # Row 4: Product code is blank (spaces only)
-    ws.append([CATEGORIES[3], SPECS[3], "   ", PRODUCT_NAMES[3], WAREHOUSE_LOCATIONS[3], 50.00])
-
-    apply_excel_styling(ws)
-
-    filepath = OUTPUT_DIR / "upload_forecast_missing_required.xlsx"
-    wb.save(filepath)
-    print(f"✅ Created: {filepath}")
+def forecast_rows(count, month_count):
+    """產生 count 列資料，每列有 month_count 個月份的箱數。"""
+    rows = []
+    for i in range(1, count + 1):
+        values = [(float(Decimal(str(100 + i * 25 + m * 10)) + Decimal("0.50")), "") for m in range(month_count)]
+        rows.append((generate_product_code(((i - 1) % 100) + 1), PRODUCT_NAMES[i % len(PRODUCT_NAMES)], values))
+    return rows
 
 
-def create_forecast_bad_types():
-    """Generate Excel with bad data types (negative, zero, text)."""
-    wb = Workbook()
-    ws = wb.active
-    ws.title = "Sales Forecast"
-
-    headers = ["中類名稱", "貨品規格", "品號", "品名", "庫位", "箱數小計"]
-    ws.append(headers)
-
-    # Row 1: Negative quantity
-    ws.append([CATEGORIES[0], SPECS[0], generate_product_code(1), PRODUCT_NAMES[0], WAREHOUSE_LOCATIONS[0], -50.00])
-
-    # Row 2: Zero quantity (not allowed for forecast)
-    ws.append([CATEGORIES[1], SPECS[1], generate_product_code(2), PRODUCT_NAMES[1], WAREHOUSE_LOCATIONS[1], 0.00])
-
-    # Row 3: Text quantity
-    ws.append([CATEGORIES[2], SPECS[2], generate_product_code(3), PRODUCT_NAMES[2], WAREHOUSE_LOCATIONS[2], "abc"])
-
-    # Row 4: Very large negative
-    ws.append([CATEGORIES[3], SPECS[3], generate_product_code(4), PRODUCT_NAMES[3], WAREHOUSE_LOCATIONS[3], -9999.99])
-
-    apply_excel_styling(ws)
-
-    filepath = OUTPUT_DIR / "upload_forecast_bad_types.xlsx"
-    wb.save(filepath)
-    print(f"✅ Created: {filepath}")
+def create_forecast_single_ok():
+    """單月（2026/03）正常上傳，10 列。對應 periodRef = M:202603。"""
+    write_forecast_template("upload_forecast_single_ok.xlsx", ["2026/03"],
+                            forecast_rows(10, 1), "2026-03（單月）")
 
 
-def create_forecast_duplicates():
-    """Generate Excel with duplicate product codes."""
-    wb = Workbook()
-    ws = wb.active
-    ws.title = "Sales Forecast"
+def create_forecast_period_ok():
+    """檔期 4 個月（2026/03–2026/06）正常上傳，10 列。對應 periodRef = P:{檔期 id}。"""
+    months = ["2026/03", "2026/04", "2026/05", "2026/06"]
+    rows = forecast_rows(10, 4)
+    rows[0][2][1] = (rows[0][2][1][0], "急單")  # 第 1 列 4 月帶備註
+    write_forecast_template("upload_forecast_period_ok.xlsx", months, rows,
+                            "[檔期] 測試檔期（2026/03–2026/06）")
 
-    headers = ["中類名稱", "貨品規格", "品號", "品名", "庫位", "箱數小計"]
-    ws.append(headers)
 
-    # Same product code repeated 5 times
-    for i in range(5):
-        ws.append([
-            CATEGORIES[i % len(CATEGORIES)],
-            SPECS[i % len(SPECS)],
-            generate_product_code(1),  # Always P001
-            PRODUCT_NAMES[i % len(PRODUCT_NAMES)],
-            WAREHOUSE_LOCATIONS[i % len(WAREHOUSE_LOCATIONS)],
-            float(100 + i * 10)
-        ])
+def create_forecast_negative():
+    """含負數箱數（預期 400：第 4 列 2026/03 箱數不可為負數）。"""
+    rows = forecast_rows(3, 1)
+    rows[0] = (rows[0][0], rows[0][1], [(-50.0, "")])
+    write_forecast_template("upload_forecast_negative.xlsx", ["2026/03"], rows, "2026-03（單月）")
 
-    # Different product codes
-    for i in range(5, 10):
-        ws.append([
-            CATEGORIES[i % len(CATEGORIES)],
-            SPECS[i % len(SPECS)],
-            generate_product_code(i),
-            PRODUCT_NAMES[i % len(PRODUCT_NAMES)],
-            WAREHOUSE_LOCATIONS[i % len(WAREHOUSE_LOCATIONS)],
-            float(100 + i * 10)
-        ])
 
-    apply_excel_styling(ws)
-
-    filepath = OUTPUT_DIR / "upload_forecast_duplicates.xlsx"
-    wb.save(filepath)
-    print(f"✅ Created: {filepath}")
+def create_forecast_month_mismatch():
+    """範本月份與所選期間不符（預期 400：範本月份與所選預估期間不符）。
+    以 periodRef = M:202603 上傳此檔（檔內為 2026/04）。"""
+    write_forecast_template("upload_forecast_month_mismatch.xlsx", ["2026/04"],
+                            forecast_rows(3, 1), "2026-04（單月）")
 
 
 def create_forecast_large_5k():
-    """Generate large Excel with 5000 rows for performance testing."""
-    wb = Workbook()
-    ws = wb.active
-    ws.title = "Sales Forecast"
-
-    headers = ["中類名稱", "貨品規格", "品號", "品名", "庫位", "箱數小計"]
-    ws.append(headers)
-
-    # Generate 5000 rows
-    for i in range(1, 5001):
-        row = [
-            CATEGORIES[i % len(CATEGORIES)],
-            SPECS[i % len(SPECS)],
-            generate_product_code((i % 100) + 1),  # Cycle through P001-P100
-            PRODUCT_NAMES[i % len(PRODUCT_NAMES)],
-            WAREHOUSE_LOCATIONS[i % len(WAREHOUSE_LOCATIONS)],
-            float(Decimal(str(50 + (i % 500))) + Decimal("0.25"))
-        ]
-        ws.append(row)
-
-    apply_excel_styling(ws)
-
-    filepath = OUTPUT_DIR / "upload_forecast_large_5k.xlsx"
-    wb.save(filepath)
-    print(f"✅ Created: {filepath} (5000 rows)")
+    """單月 5000 列，效能測試。"""
+    write_forecast_template("upload_forecast_large_5k.xlsx", ["2026/03"],
+                            forecast_rows(5000, 1), "2026-03（單月）")
 
 
 def generate_forecast_excels():
     """Generate all sales forecast test Excel files."""
     print("\n📊 Generating Sales Forecast Excel files...")
-    create_forecast_ok()
-    create_forecast_missing_required()
-    create_forecast_bad_types()
-    create_forecast_duplicates()
+    create_forecast_single_ok()
+    create_forecast_period_ok()
+    create_forecast_negative()
+    create_forecast_month_mismatch()
     create_forecast_large_5k()
 
 

@@ -4,6 +4,8 @@ import com.sinker.app.dto.forecast.ConfigResponse;
 import com.sinker.app.dto.forecast.UpdateConfigRequest;
 import com.sinker.app.entity.FormLogAction;
 import com.sinker.app.entity.SalesForecastConfig;
+import com.sinker.app.entity.SalesForecastPeriod;
+import com.sinker.app.repository.SalesForecastPeriodRepository;
 import com.sinker.app.exception.ResourceNotFoundException;
 import com.sinker.app.repository.SalesForecastConfigRepository;
 import com.sinker.app.repository.SalesForecastReopenWindowRepository;
@@ -35,12 +37,41 @@ class SalesForecastConfigServiceTest {
     @Mock private FormSummaryService formSummaryService;
     @Mock private FormLogService formLogService;
     @Mock private SalesForecastReopenWindowRepository windowRepository;
+    @Mock private SalesForecastPeriodRepository periodRepository;
 
     private SalesForecastConfigService service;
 
     @BeforeEach
     void setUp() {
-        service = new SalesForecastConfigService(repository, formSummaryService, formLogService, windowRepository, CLOCK);
+        service = new SalesForecastConfigService(repository, formSummaryService, formLogService, windowRepository, CLOCK,
+                periodRepository);
+    }
+
+    @Test
+    void createMonth_monthInPeriod_throwsBelongsToPeriod() {
+        SalesForecastConfig member = config(1, "202612", NOW, false);
+        member.setPeriodId(5);
+        when(repository.findByMonth("202612")).thenReturn(Optional.of(member));
+        SalesForecastPeriod period = new SalesForecastPeriod();
+        period.setName("2027 CNY");
+        when(periodRepository.findById(5)).thenReturn(Optional.of(period));
+
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
+                () -> service.createMonth("202612", NOW));
+
+        assertEquals("2026/12 已屬於檔期「2027 CNY」，不可另開單月表單", ex.getMessage());
+    }
+
+    @Test
+    void updateConfig_memberMonth_throws() {
+        SalesForecastConfig member = config(1, "202612", NOW, false);
+        member.setPeriodId(5);
+        when(repository.findById(1)).thenReturn(Optional.of(member));
+
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
+                () -> service.updateConfig(1, new UpdateConfigRequest(), 7L));
+
+        assertEquals("此月份屬於檔期，請編輯檔期", ex.getMessage());
     }
 
     private SalesForecastConfig config(Integer id, String month, LocalDateTime autoCloseAt, boolean closed) {

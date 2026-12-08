@@ -6,6 +6,7 @@ import com.sinker.app.entity.FormLogAction;
 import com.sinker.app.entity.SalesForecastConfig;
 import com.sinker.app.exception.ResourceNotFoundException;
 import com.sinker.app.repository.SalesForecastConfigRepository;
+import com.sinker.app.repository.SalesForecastPeriodRepository;
 import com.sinker.app.repository.SalesForecastReopenWindowRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -31,12 +32,15 @@ public class SalesForecastConfigService {
     private final FormLogService formLogService;
     private final SalesForecastReopenWindowRepository windowRepository;
     private final Clock clock;
+    private final SalesForecastPeriodRepository periodRepository;
 
     public SalesForecastConfigService(SalesForecastConfigRepository repository,
                                       FormSummaryService formSummaryService,
                                       FormLogService formLogService,
                                       SalesForecastReopenWindowRepository windowRepository,
-                                      Clock clock) {
+                                      Clock clock,
+                                      SalesForecastPeriodRepository periodRepository) {
+        this.periodRepository = periodRepository;
         this.repository = repository;
         this.formSummaryService = formSummaryService;
         this.formLogService = formLogService;
@@ -48,6 +52,15 @@ public class SalesForecastConfigService {
     public ConfigResponse createMonth(String monthStr, LocalDateTime autoCloseAt) {
         YearMonth ym = parseMonth(monthStr);
         String formattedMonth = ym.format(MONTH_FORMAT);
+
+        repository.findByMonth(formattedMonth).ifPresent(existing -> {
+            if (existing.getPeriodId() != null) {
+                String name = periodRepository.findById(existing.getPeriodId())
+                        .map(p -> p.getName()).orElse("");
+                throw new IllegalArgumentException(displayMonth(formattedMonth)
+                        + " 已屬於檔期「" + name + "」，不可另開單月表單");
+            }
+        });
 
         if (repository.existsByMonth(formattedMonth)) {
             throw new DuplicateMonthException("Month already exists: " + formattedMonth);
@@ -85,6 +98,9 @@ public class SalesForecastConfigService {
         SalesForecastConfig config = repository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException(
                         "Forecast config not found with id: " + id));
+        if (config.getPeriodId() != null) {
+            throw new IllegalArgumentException("此月份屬於檔期，請編輯檔期");
+        }
 
         if (request.getAutoCloseAt() != null) {
             config.setAutoCloseAt(parseDateTime(request.getAutoCloseAt()));
@@ -95,28 +111,48 @@ public class SalesForecastConfigService {
             boolean wasClosed = Boolean.TRUE.equals(config.getIsClosed());
             boolean nowClosed = request.getIsClosed();
             if (!wasClosed && nowClosed) {
-                config.setIsClosed(true);
-                config.setClosedAt(LocalDateTime.now());
                 newlyClosed = true;
             } else if (wasClosed && !nowClosed) {
                 throw new IllegalArgumentException("已結束新增的月份無法重新開放");
             }
         }
 
+        if (newlyClosed) {
+            return ConfigResponse.fromEntity(
+                    closeMonth(config, FormLogAction.MANUAL_CLOSE, userId, "生管手動結束新增設定"));
+        }
+
         config.setUpdatedAt(LocalDateTime.now());
         SalesForecastConfig saved = repository.save(config);
-
-        if (newlyClosed) {
-            formLogService.record(saved.getMonth(), null, FormLogAction.MANUAL_CLOSE, userId, "生管手動結束新增設定");
-        }
         if (Boolean.TRUE.equals(saved.getIsClosed())) {
-            try {
-                formSummaryService.createFormVersion1Snapshot(saved.getMonth(), saved);
-            } catch (Exception ex) {
-                log.warn("Failed to create form version 1 snapshot for month {}: {}", saved.getMonth(), ex.getMessage());
-            }
+            createSnapshotQuietly(saved);
         }
         return ConfigResponse.fromEntity(saved);
+    }
+
+    /** 結束單一月份：設為結束、寫 log、建第 1 版快照（快照失敗只記 warn）。手動結束、檔期結束、自動截止共用 */
+    @Transactional
+    public SalesForecastConfig closeMonth(SalesForecastConfig config, FormLogAction action, Long userId, String detail) {
+        config.setIsClosed(true);
+        // closed_at 沿用既有寫法（前端以 UTC 轉台灣時間顯示）
+        config.setClosedAt(LocalDateTime.now());
+        config.setUpdatedAt(LocalDateTime.now());
+        SalesForecastConfig saved = repository.save(config);
+        formLogService.record(saved.getMonth(), null, action, userId, detail);
+        createSnapshotQuietly(saved);
+        return saved;
+    }
+
+    private void createSnapshotQuietly(SalesForecastConfig saved) {
+        try {
+            formSummaryService.createFormVersion1Snapshot(saved.getMonth(), saved);
+        } catch (Exception ex) {
+            log.warn("Failed to create form version 1 snapshot for month {}: {}", saved.getMonth(), ex.getMessage());
+        }
+    }
+
+    private static String displayMonth(String yyyymm) {
+        return yyyymm.substring(0, 4) + "/" + yyyymm.substring(4, 6);
     }
 
     /** 排程每分鐘呼叫：關閉截止時間（台灣時間）已到的月份 */
@@ -126,20 +162,10 @@ public class SalesForecastConfigService {
         List<SalesForecastConfig> due = repository.findByIsClosedFalseAndAutoCloseAtLessThanEqual(now);
         int closedCount = 0;
         for (SalesForecastConfig config : due) {
-            config.setIsClosed(true);
-            // closed_at 沿用既有寫法（前端以 UTC 轉台灣時間顯示）
-            config.setClosedAt(LocalDateTime.now());
-            config.setUpdatedAt(LocalDateTime.now());
-            SalesForecastConfig saved = repository.save(config);
+            SalesForecastConfig saved = closeMonth(config, FormLogAction.AUTO_CLOSE, null,
+                    "到達截止時間 " + config.getAutoCloseAt().format(DISPLAY));
             closedCount++;
-            formLogService.record(saved.getMonth(), null, FormLogAction.AUTO_CLOSE, null,
-                    "到達截止時間 " + saved.getAutoCloseAt().format(DISPLAY));
             log.info("Auto-closed month {} (auto_close_at={})", saved.getMonth(), saved.getAutoCloseAt());
-            try {
-                formSummaryService.createFormVersion1Snapshot(saved.getMonth(), saved);
-            } catch (Exception ex) {
-                log.warn("Failed to create form version 1 snapshot for month {}: {}", saved.getMonth(), ex.getMessage());
-            }
         }
         return closedCount;
     }

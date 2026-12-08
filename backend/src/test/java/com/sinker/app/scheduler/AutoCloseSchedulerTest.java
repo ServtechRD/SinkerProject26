@@ -1,5 +1,6 @@
 package com.sinker.app.scheduler;
 
+import com.sinker.app.service.ForecastPeriodService;
 import com.sinker.app.service.ReopenService;
 import com.sinker.app.service.SalesForecastConfigService;
 import org.junit.jupiter.api.Test;
@@ -22,6 +23,9 @@ class AutoCloseSchedulerTest {
     @Mock
     private ReopenService reopenService;
 
+    @Mock
+    private ForecastPeriodService periodService;
+
     @InjectMocks
     private AutoCloseScheduler scheduler;
 
@@ -42,6 +46,12 @@ class AutoCloseSchedulerTest {
         when(reopenService.finishExpiredMonth("202612")).thenThrow(new RuntimeException("merge failed"));
         assertDoesNotThrow(() -> scheduler.runEveryMinute());
         verify(reopenService).finishExpiredMonth("202701");
+    }
+
+    @Test
+    void runEveryMinute_alsoClosesDuePeriods() {
+        scheduler.runEveryMinute();
+        verify(periodService).autoCloseDuePeriods();
     }
 
     @Test

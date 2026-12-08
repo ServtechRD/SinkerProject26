@@ -2,14 +2,8 @@ import { useState, useEffect } from 'react'
 import { updatePeriod } from '../../api/forecastPeriod'
 import { useToast } from '../../components/Toast'
 import ConfirmDialog from '../../components/ConfirmDialog'
-import { toDateTimeLocalValue } from '../../utils/dateTime'
+import { toDateTimeLocalValue, formatMonth } from '../../utils/dateTime'
 import './ForecastConfig.css'
-
-/** YYYYMM → 顯示用 YYYY/MM */
-function fmt(m) {
-  const s = String(m ?? '')
-  return /^\d{6}$/.test(s) ? `${s.slice(0, 4)}/${s.slice(4, 6)}` : s
-}
 
 export default function EditPeriodDialog({ open, period, onClose, onSuccess }) {
   const toast = useToast()
@@ -106,7 +100,7 @@ export default function EditPeriodDialog({ open, period, onClose, onSuccess }) {
                 id="editPeriodMonths"
                 className="form-input"
                 type="text"
-                value={`${fmt(period.startMonth)} – ${fmt(period.endMonth)}`}
+                value={`${formatMonth(period.startMonth)} – ${formatMonth(period.endMonth)}`}
                 disabled
                 readOnly
               />

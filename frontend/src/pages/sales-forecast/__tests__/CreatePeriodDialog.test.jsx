@@ -42,7 +42,7 @@ describe('CreatePeriodDialog', () => {
   it('超過 4 個月顯示錯誤並停用建立', () => {
     renderDialog()
     fireEvent.change(screen.getByLabelText(/檔期名稱/), { target: { value: 'X' } })
-    fireEvent.change(screen.getByLabelText(/自動結束新增設定時間/), { target: { value: '2026-10-31T00:00' } })
+    fireEvent.change(screen.getByLabelText(/自動結束新增設定時間/), { target: { value: '2099-10-31T00:00' } })
     setMonths('2026-11', '2027-03')
     expect(screen.getByText('最多 4 個月')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: '建立' })).toBeDisabled()
@@ -51,7 +51,7 @@ describe('CreatePeriodDialog', () => {
   it('起始晚於結束顯示錯誤並停用建立', () => {
     renderDialog()
     fireEvent.change(screen.getByLabelText(/檔期名稱/), { target: { value: 'X' } })
-    fireEvent.change(screen.getByLabelText(/自動結束新增設定時間/), { target: { value: '2026-10-31T00:00' } })
+    fireEvent.change(screen.getByLabelText(/自動結束新增設定時間/), { target: { value: '2099-10-31T00:00' } })
     setMonths('2027-02', '2026-11')
     expect(screen.getByText('起始月份不可晚於結束月份')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: '建立' })).toBeDisabled()
@@ -71,14 +71,14 @@ describe('CreatePeriodDialog', () => {
     const { onSuccess } = renderDialog()
     fireEvent.change(screen.getByLabelText(/檔期名稱/), { target: { value: '2027 CNY' } })
     setMonths('2026-11', '2027-02')
-    fireEvent.change(screen.getByLabelText(/自動結束新增設定時間/), { target: { value: '2026-10-31T00:00' } })
+    fireEvent.change(screen.getByLabelText(/自動結束新增設定時間/), { target: { value: '2099-10-31T00:00' } })
     await userEvent.click(screen.getByRole('button', { name: '建立' }))
     await waitFor(() => {
       expect(createPeriod).toHaveBeenCalledWith({
         name: '2027 CNY',
         startMonth: '202611',
         endMonth: '202702',
-        autoCloseAt: '2026-10-31T00:00',
+        autoCloseAt: '2099-10-31T00:00',
       })
     })
     expect(onSuccess).toHaveBeenCalled()
@@ -91,7 +91,7 @@ describe('CreatePeriodDialog', () => {
     renderDialog()
     fireEvent.change(screen.getByLabelText(/檔期名稱/), { target: { value: '2027 CNY' } })
     setMonths('2026-11', '2027-02')
-    fireEvent.change(screen.getByLabelText(/自動結束新增設定時間/), { target: { value: '2026-10-31T00:00' } })
+    fireEvent.change(screen.getByLabelText(/自動結束新增設定時間/), { target: { value: '2099-10-31T00:00' } })
     await userEvent.click(screen.getByRole('button', { name: '建立' }))
     expect(await screen.findByText('2026/12 已存在表單，無法建立檔期')).toBeInTheDocument()
   })

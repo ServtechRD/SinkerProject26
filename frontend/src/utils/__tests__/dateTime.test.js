@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { formatTaipeiDateTime, formatLocalDateTime, toDateTimeLocalValue, remainingText } from '../dateTime'
+import { formatTaipeiDateTime, formatLocalDateTime, toDateTimeLocalValue, remainingText, formatMonth } from '../dateTime'
 
 describe('dateTime utils', () => {
   it('formatTaipeiDateTime 把無時區時間當 UTC 轉台灣時間', () => {
@@ -11,6 +11,12 @@ describe('dateTime utils', () => {
     expect(formatLocalDateTime('2026-12-10T00:00:00')).toBe('2026/12/10 00:00')
     expect(formatLocalDateTime('2026-12-10T18:30')).toBe('2026/12/10 18:30')
     expect(formatLocalDateTime(null)).toBe('-')
+  })
+
+  it('formatMonth 把 YYYYMM 轉 YYYY/MM，其他原樣回傳', () => {
+    expect(formatMonth('202611')).toBe('2026/11')
+    expect(formatMonth(null)).toBe('')
+    expect(formatMonth('2026-11')).toBe('2026-11')
   })
 
   it('toDateTimeLocalValue 截到分鐘', () => {

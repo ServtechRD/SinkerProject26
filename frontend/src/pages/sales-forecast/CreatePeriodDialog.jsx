@@ -1,9 +1,18 @@
 import { useState } from 'react'
 import { createPeriod } from '../../api/forecastPeriod'
 import { useToast } from '../../components/Toast'
+import { formatMonth } from '../../utils/dateTime'
 import './ForecastConfig.css'
 
 const MAX_MONTHS = 4
+
+function getTodayString() {
+  const d = new Date()
+  const yyyy = d.getFullYear()
+  const mm = String(d.getMonth() + 1).padStart(2, '0')
+  const dd = String(d.getDate()).padStart(2, '0')
+  return `${yyyy}-${mm}-${dd}`
+}
 
 /** 'YYYY-MM' 起迄 → 涵蓋月份清單（YYYY/MM）；起迄任一為空回傳 []，起 > 迄回傳 [] */
 function listMonths(start, end) {
@@ -15,7 +24,7 @@ function listMonths(start, end) {
   const endIdx = ey * 12 + (em - 1)
   // 最多多算一個月即可判斷是否超過上限，避免極端區間產生大量資料
   while (idx <= endIdx && result.length <= MAX_MONTHS) {
-    result.push(`${Math.floor(idx / 12)}/${String((idx % 12) + 1).padStart(2, '0')}`)
+    result.push(formatMonth(`${Math.floor(idx / 12)}${String((idx % 12) + 1).padStart(2, '0')}`))
     idx += 1
   }
   return result
@@ -133,6 +142,7 @@ export default function CreatePeriodDialog({ open, onClose, onSuccess }) {
               id="periodAutoCloseAt"
               className="form-input"
               type="datetime-local"
+              min={`${getTodayString()}T00:00`}
               value={autoCloseAt}
               onChange={(e) => setAutoCloseAt(e.target.value)}
               disabled={loading}

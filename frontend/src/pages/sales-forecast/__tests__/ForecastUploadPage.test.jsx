@@ -285,7 +285,6 @@ describe('ForecastUploadPage', () => {
   })
 
   it('shows upload closed hint for closed month', async () => {
-    const user = userEvent.setup()
     listConfigs.mockResolvedValue(mockConfigs)
     renderPage({ permissions: ['sales_forecast.upload'], channels: ['康達盛通'] })
 
@@ -298,7 +297,6 @@ describe('ForecastUploadPage', () => {
   })
 
   it('channel dropdown shows only user channels without sales_forecast.view', async () => {
-    const user = userEvent.setup()
     listConfigs.mockResolvedValue(mockConfigs)
     renderPage({ permissions: ['sales_forecast.upload'], channels: ['7-11'] })
 

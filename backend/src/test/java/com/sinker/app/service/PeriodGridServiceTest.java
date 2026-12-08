@@ -133,4 +133,13 @@ class PeriodGridServiceTest {
         when(jdbcTemplate.queryForObject(any(String.class), eq(Integer.class), eq(5L), eq("通路A"))).thenReturn(1);
         service.checkViewPermission(5L, "通路A", Set.of("sales_forecast.view_own"));
     }
+
+    @Test
+    void checkTemplateAccess_僅upload的非admin須為通路負責人_admin與view不限() {
+        when(jdbcTemplate.queryForObject(any(String.class), eq(Integer.class), eq(5L), eq("通路B"))).thenReturn(0);
+        assertThrows(AccessDeniedException.class,
+                () -> service.checkTemplateAccess(5L, "sales_user", "通路B", Set.of("sales_forecast.upload")));
+        service.checkTemplateAccess(1L, "admin", "通路B", Set.of("sales_forecast.upload"));
+        service.checkTemplateAccess(5L, "viewer", "通路B", Set.of("sales_forecast.view"));
+    }
 }

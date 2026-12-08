@@ -12,6 +12,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -40,6 +41,17 @@ public class PeriodGridService {
     /** 與既有查詢端點一致：view 可看全部通路，view_own 只能看自己負責的通路 */
     public void checkViewPermission(Long userId, String channel, Set<String> authorities) {
         ChannelAccessChecker.checkView(jdbcTemplate, userId, channel, authorities);
+    }
+
+    /**
+     * 範本下載（會預填業務資料）的通路權限：admin 不限；有 view 可看全部；
+     * 其餘（view_own 或僅有 upload）須為該通路負責人，與上傳端點的歸屬檢查一致
+     */
+    public void checkTemplateAccess(Long userId, String roleCode, String channel, Set<String> authorities) {
+        if ("admin".equals(roleCode)) return;
+        Set<String> effective = new HashSet<>(authorities);
+        if (!effective.contains("sales_forecast.view")) effective.add("sales_forecast.view_own");
+        ChannelAccessChecker.checkView(jdbcTemplate, userId, channel, effective);
     }
 
     @Transactional(readOnly = true)

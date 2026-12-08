@@ -467,6 +467,7 @@ class SalesForecastUploadControllerIntegrationTest {
     @Test
     void testTemplateDownload_Success() throws Exception {
         mockMvc.perform(get("/api/sales-forecast/template").param("channel", "大全聯")
+                        .param("periodRef", "M:202611")
                         .header("Authorization", "Bearer " + adminToken))
                 .andExpect(status().isOk())
                 .andExpect(header().string("Content-Type",
@@ -484,6 +485,7 @@ class SalesForecastUploadControllerIntegrationTest {
     @Test
     void testTemplateDownload_ValidExcelContent() throws Exception {
         byte[] responseBytes = mockMvc.perform(get("/api/sales-forecast/template").param("channel", "康達盛通")
+                        .param("periodRef", "M:202611")
                         .header("Authorization", "Bearer " + adminToken))
                 .andExpect(status().isOk())
                 .andReturn()
@@ -496,11 +498,12 @@ class SalesForecastUploadControllerIntegrationTest {
                 new java.io.ByteArrayInputStream(responseBytes))) {
             Sheet sheet = wb.getSheetAt(0);
             assertNotNull(sheet, "Template should have a sheet");
-            Row headerRow = sheet.getRow(0);
+            assertEquals("通路：康達盛通", sheet.getRow(0).getCell(0).getStringCellValue());
+            Row headerRow = sheet.getRow(2);
             assertNotNull(headerRow, "Template should have header row");
-            assertEquals("中類名稱", headerRow.getCell(0).getStringCellValue());
-            assertEquals("品號", headerRow.getCell(2).getStringCellValue());
-            assertEquals("箱數小計", headerRow.getCell(5).getStringCellValue());
+            assertEquals("品號", headerRow.getCell(0).getStringCellValue());
+            assertEquals("2026/11 箱數", headerRow.getCell(2).getStringCellValue());
+            assertEquals("合計箱數", headerRow.getCell(10).getStringCellValue());
         }
     }
 }

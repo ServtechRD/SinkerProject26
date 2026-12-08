@@ -5,6 +5,8 @@ import com.sinker.app.exception.ExcelParseException;
 import com.sinker.app.exception.ResourceNotFoundException;
 import com.sinker.app.security.JwtUserPrincipal;
 import com.sinker.app.service.ExcelTemplateService;
+import com.sinker.app.service.ForecastPeriodResolver;
+import com.sinker.app.service.PeriodGridService;
 import com.sinker.app.service.SalesForecastUploadService;
 import jakarta.servlet.http.HttpServletRequest;
 import org.slf4j.Logger;
@@ -16,6 +18,8 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
@@ -24,6 +28,8 @@ import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 @RestController
 @RequestMapping("/api/sales-forecast")
@@ -33,11 +39,17 @@ public class SalesForecastUploadController {
 
     private final SalesForecastUploadService uploadService;
     private final ExcelTemplateService templateService;
+    private final ForecastPeriodResolver periodResolver;
+    private final PeriodGridService periodGridService;
 
     public SalesForecastUploadController(SalesForecastUploadService uploadService,
-                                         ExcelTemplateService templateService) {
+                                         ExcelTemplateService templateService,
+                                         ForecastPeriodResolver periodResolver,
+                                         PeriodGridService periodGridService) {
         this.uploadService = uploadService;
         this.templateService = templateService;
+        this.periodResolver = periodResolver;
+        this.periodGridService = periodGridService;
     }
 
     @PostMapping("/upload")
@@ -59,13 +71,24 @@ public class SalesForecastUploadController {
 
     @GetMapping("/template")
     @PreAuthorize("hasAnyAuthority('sales_forecast.upload', 'sales_forecast.view')")
-    public ResponseEntity<byte[]> downloadTemplate(@RequestParam("channel") String channel) {
-        log.info("GET /api/sales-forecast/template?channel={}", channel);
+    public ResponseEntity<byte[]> downloadTemplate(
+            @RequestParam("channel") String channel,
+            @RequestParam("periodRef") String periodRef,
+            @AuthenticationPrincipal JwtUserPrincipal principal,
+            Authentication authentication) {
+        log.info("GET /api/sales-forecast/template?channel={}&periodRef={}", channel, periodRef);
 
-        byte[] excelBytes = templateService.generateTemplate(channel);
+        Set<String> authorities = authentication.getAuthorities().stream()
+                .map(GrantedAuthority::getAuthority)
+                .collect(Collectors.toSet());
+        // 範本會預填該通路業務資料，先確認使用者可存取該通路
+        periodGridService.checkTemplateAccess(principal.getUserId(), principal.getRoleCode(), channel, authorities);
 
-        String safeChannel = channel != null ? channel.replace("/", "_") : "channel";
-        String filename = "sales_forecast_template_" + safeChannel + ".xlsx";
+        ForecastPeriodResolver.Resolved period = periodResolver.resolve(periodRef);
+        byte[] excelBytes = templateService.generateTemplate(channel, period,
+                periodGridService.salesGrid(periodRef, channel));
+
+        String filename = ExcelTemplateService.filename("銷售預估量上傳範本_", channel, period.label());
         HttpHeaders headers = new HttpHeaders();
         headers.setContentType(MediaType.parseMediaType(
                 "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"));

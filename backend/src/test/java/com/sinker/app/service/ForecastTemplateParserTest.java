@@ -203,4 +203,14 @@ class ForecastTemplateParserTest {
         assertEquals("12月,替換", rows.get(0).values().get(1).remark());
         assertEquals(0, new BigDecimal("900").compareTo(rows.get(0).values().get(2).quantity()));
     }
+
+    @Test
+    void parse_csv_doubledQuoteInsideQuotedFieldIsOneQuote() {
+        // Excel 另存 CSV 時，欄位內的雙引號以 "" 表示
+        String text = "品號,品名,2026/11 箱數,2026/11 備註,2026/12 箱數,2026/12 備註,"
+                + "2027/01 箱數,2027/01 備註,2027/02 箱數,2027/02 備註,合計箱數\n"
+                + "A1,品A,1,\"加碼\"\"年貨\"\"檔\",0,,0,,0,,1\n";
+        List<TemplateRow> rows = parser.parse(csv(text), FOUR);
+        assertEquals("加碼\"年貨\"檔", rows.get(0).values().get(0).remark());
+    }
 }

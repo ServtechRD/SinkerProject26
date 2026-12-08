@@ -118,52 +118,44 @@ class SalesForecastUploadControllerIntegrationTest {
     }
 
     // Helper: create a valid Excel file in memory
+    // 新版共用範本表頭（單月 2098/01）：品號、品名、1 組有效月份、3 組不適用、合計箱數
+    private static void writeTemplateHeader(Sheet sheet) {
+        String[] h = {"品號", "品名", "2098/01 箱數", "2098/01 備註",
+                "（不適用）箱數", "（不適用）備註", "（不適用）箱數", "（不適用）備註",
+                "（不適用）箱數", "（不適用）備註", "合計箱數"};
+        sheet.createRow(0).createCell(0).setCellValue("通路：" + CHANNEL);
+        sheet.createRow(1).createCell(0).setCellValue("預估期間：2098-01（單月）");
+        Row header = sheet.createRow(2);
+        for (int c = 0; c < h.length; c++) header.createCell(c).setCellValue(h[c]);
+    }
+
+    private MockMultipartFile toXlsx(XSSFWorkbook wb) throws Exception {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        wb.write(out);
+        return new MockMultipartFile("file", "forecast.xlsx",
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                out.toByteArray());
+    }
+
     private MockMultipartFile createExcelFile(int rowCount) throws Exception {
         try (XSSFWorkbook wb = new XSSFWorkbook()) {
             Sheet sheet = wb.createSheet();
-            // Header row
-            Row header = sheet.createRow(0);
-            header.createCell(0).setCellValue("中類名稱");
-            header.createCell(1).setCellValue("貨品規格");
-            header.createCell(2).setCellValue("品號");
-            header.createCell(3).setCellValue("品名");
-            header.createCell(4).setCellValue("庫位");
-            header.createCell(5).setCellValue("箱數小計");
-
+            writeTemplateHeader(sheet);
             for (int i = 1; i <= rowCount; i++) {
-                Row row = sheet.createRow(i);
-                row.createCell(0).setCellValue("飲料類");
-                row.createCell(1).setCellValue("600ml*24入");
-                row.createCell(2).setCellValue("P" + String.format("%03d", i));
-                row.createCell(3).setCellValue("商品" + i);
-                row.createCell(4).setCellValue("A" + String.format("%02d", i));
-                row.createCell(5).setCellValue(100.0 + i);
+                Row row = sheet.createRow(2 + i);
+                row.createCell(0).setCellValue("P" + String.format("%03d", i));
+                row.createCell(1).setCellValue("商品" + i);
+                row.createCell(2).setCellValue(100.0 + i);
             }
-
-            ByteArrayOutputStream out = new ByteArrayOutputStream();
-            wb.write(out);
-            return new MockMultipartFile("file", "forecast.xlsx",
-                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                    out.toByteArray());
+            return toXlsx(wb);
         }
     }
 
     private MockMultipartFile createEmptyExcelFile() throws Exception {
         try (XSSFWorkbook wb = new XSSFWorkbook()) {
             Sheet sheet = wb.createSheet();
-            Row header = sheet.createRow(0);
-            header.createCell(0).setCellValue("中類名稱");
-            header.createCell(1).setCellValue("貨品規格");
-            header.createCell(2).setCellValue("品號");
-            header.createCell(3).setCellValue("品名");
-            header.createCell(4).setCellValue("庫位");
-            header.createCell(5).setCellValue("箱數小計");
-            // No data rows
-            ByteArrayOutputStream out = new ByteArrayOutputStream();
-            wb.write(out);
-            return new MockMultipartFile("file", "forecast.xlsx",
-                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                    out.toByteArray());
+            writeTemplateHeader(sheet);
+            return toXlsx(wb);
         }
     }
 
@@ -175,7 +167,7 @@ class SalesForecastUploadControllerIntegrationTest {
 
         mockMvc.perform(multipart("/api/sales-forecast/upload")
                         .file(file)
-                        .param("month", MONTH)
+                        .param("periodRef", "M:" + MONTH)
                         .param("channel", CHANNEL)
                         .header("Authorization", "Bearer " + adminToken))
                 .andExpect(status().isOk())
@@ -197,7 +189,7 @@ class SalesForecastUploadControllerIntegrationTest {
         MockMultipartFile file1 = createExcelFile(5);
         mockMvc.perform(multipart("/api/sales-forecast/upload")
                         .file(file1)
-                        .param("month", MONTH)
+                        .param("periodRef", "M:" + MONTH)
                         .param("channel", CHANNEL)
                         .header("Authorization", "Bearer " + adminToken))
                 .andExpect(status().isOk());
@@ -211,7 +203,7 @@ class SalesForecastUploadControllerIntegrationTest {
         MockMultipartFile file2 = createExcelFile(3);
         mockMvc.perform(multipart("/api/sales-forecast/upload")
                         .file(file2)
-                        .param("month", MONTH)
+                        .param("periodRef", "M:" + MONTH)
                         .param("channel", CHANNEL)
                         .header("Authorization", "Bearer " + adminToken))
                 .andExpect(status().isOk())
@@ -229,7 +221,7 @@ class SalesForecastUploadControllerIntegrationTest {
         MockMultipartFile file = createExcelFile(3);
         mockMvc.perform(multipart("/api/sales-forecast/upload")
                         .file(file)
-                        .param("month", MONTH)
+                        .param("periodRef", "M:" + MONTH)
                         .param("channel", CHANNEL))
                 .andExpect(status().isUnauthorized());
     }
@@ -249,7 +241,7 @@ class SalesForecastUploadControllerIntegrationTest {
             MockMultipartFile file = createExcelFile(1);
             mockMvc.perform(multipart("/api/sales-forecast/upload")
                             .file(file)
-                            .param("month", MONTH)
+                            .param("periodRef", "M:" + MONTH)
                             .param("channel", CHANNEL)
                             .header("Authorization", "Bearer " + noPermToken))
                     .andExpect(status().isForbidden());
@@ -266,7 +258,7 @@ class SalesForecastUploadControllerIntegrationTest {
         MockMultipartFile file = createExcelFile(3);
         mockMvc.perform(multipart("/api/sales-forecast/upload")
                         .file(file)
-                        .param("month", MONTH)
+                        .param("periodRef", "M:" + MONTH)
                         .param("channel", targetChannel)
                         .header("Authorization", "Bearer " + salesToken))
                 .andExpect(status().isForbidden());
@@ -280,7 +272,7 @@ class SalesForecastUploadControllerIntegrationTest {
         MockMultipartFile file = createExcelFile(3);
         mockMvc.perform(multipart("/api/sales-forecast/upload")
                         .file(file)
-                        .param("month", MONTH)
+                        .param("periodRef", "M:" + MONTH)
                         .param("channel", CHANNEL)
                         .header("Authorization", "Bearer " + adminToken))
                 .andExpect(status().isForbidden());
@@ -293,7 +285,7 @@ class SalesForecastUploadControllerIntegrationTest {
 
         mockMvc.perform(multipart("/api/sales-forecast/upload")
                         .file(csvFile)
-                        .param("month", MONTH)
+                        .param("periodRef", "M:" + MONTH)
                         .param("channel", CHANNEL)
                         .header("Authorization", "Bearer " + adminToken))
                 .andExpect(status().isBadRequest());
@@ -305,7 +297,7 @@ class SalesForecastUploadControllerIntegrationTest {
 
         mockMvc.perform(multipart("/api/sales-forecast/upload")
                         .file(emptyFile)
-                        .param("month", MONTH)
+                        .param("periodRef", "M:" + MONTH)
                         .param("channel", CHANNEL)
                         .header("Authorization", "Bearer " + adminToken))
                 .andExpect(status().isBadRequest());
@@ -315,31 +307,18 @@ class SalesForecastUploadControllerIntegrationTest {
     void testUpload_InvalidData_NegativeQuantity() throws Exception {
         try (XSSFWorkbook wb = new XSSFWorkbook()) {
             Sheet sheet = wb.createSheet();
-            Row header = sheet.createRow(0);
-            header.createCell(0).setCellValue("中類名稱");
-            header.createCell(1).setCellValue("貨品規格");
-            header.createCell(2).setCellValue("品號");
-            header.createCell(3).setCellValue("品名");
-            header.createCell(4).setCellValue("庫位");
-            header.createCell(5).setCellValue("箱數小計");
+            writeTemplateHeader(sheet);
 
-            Row row = sheet.createRow(1);
-            row.createCell(0).setCellValue("飲料類");
-            row.createCell(1).setCellValue("600ml*24入");
-            row.createCell(2).setCellValue("P001");
-            row.createCell(3).setCellValue("商品");
-            row.createCell(4).setCellValue("A01");
-            row.createCell(5).setCellValue(-10.0); // negative
+            Row row = sheet.createRow(3);
+            row.createCell(0).setCellValue("P001");
+            row.createCell(1).setCellValue("商品");
+            row.createCell(2).setCellValue(-10.0); // negative
 
-            ByteArrayOutputStream out = new ByteArrayOutputStream();
-            wb.write(out);
-            MockMultipartFile file = new MockMultipartFile("file", "forecast.xlsx",
-                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                    out.toByteArray());
+            MockMultipartFile file = toXlsx(wb);
 
             mockMvc.perform(multipart("/api/sales-forecast/upload")
                             .file(file)
-                            .param("month", MONTH)
+                            .param("periodRef", "M:" + MONTH)
                             .param("channel", CHANNEL)
                             .header("Authorization", "Bearer " + adminToken))
                     .andExpect(status().isBadRequest())
@@ -353,7 +332,7 @@ class SalesForecastUploadControllerIntegrationTest {
 
         mockMvc.perform(multipart("/api/sales-forecast/upload")
                         .file(file)
-                        .param("month", MONTH)
+                        .param("periodRef", "M:" + MONTH)
                         .param("channel", CHANNEL)
                         .header("Authorization", "Bearer " + adminToken))
                 .andExpect(status().isOk());
@@ -374,7 +353,7 @@ class SalesForecastUploadControllerIntegrationTest {
 
         mockMvc.perform(multipart("/api/sales-forecast/upload")
                         .file(file)
-                        .param("month", MONTH)
+                        .param("periodRef", "M:" + MONTH)
                         .param("channel", CHANNEL)
                         .header("Authorization", "Bearer " + adminToken))
                 .andExpect(status().isOk());
@@ -391,7 +370,7 @@ class SalesForecastUploadControllerIntegrationTest {
 
         mockMvc.perform(multipart("/api/sales-forecast/upload")
                         .file(file)
-                        .param("month", MONTH)
+                        .param("periodRef", "M:" + MONTH)
                         .param("channel", "UnknownChannel")
                         .header("Authorization", "Bearer " + adminToken))
                 .andExpect(status().isBadRequest());
@@ -403,7 +382,7 @@ class SalesForecastUploadControllerIntegrationTest {
 
         mockMvc.perform(multipart("/api/sales-forecast/upload")
                         .file(file)
-                        .param("month", "209900")
+                        .param("periodRef", "M:209900")
                         .param("channel", CHANNEL)
                         .header("Authorization", "Bearer " + adminToken))
                 .andExpect(status().isNotFound());
@@ -416,7 +395,7 @@ class SalesForecastUploadControllerIntegrationTest {
 
         mockMvc.perform(multipart("/api/sales-forecast/upload")
                         .file(file)
-                        .param("month", MONTH)
+                        .param("periodRef", "M:" + MONTH)
                         .param("channel", CHANNEL)
                         .header("Authorization", "Bearer " + salesToken))
                 .andExpect(status().isOk())
@@ -435,7 +414,7 @@ class SalesForecastUploadControllerIntegrationTest {
         // Sequential but verify both succeed
         mockMvc.perform(multipart("/api/sales-forecast/upload")
                         .file(file1)
-                        .param("month", MONTH)
+                        .param("periodRef", "M:" + MONTH)
                         .param("channel", CHANNEL)
                         .header("Authorization", "Bearer " + adminToken))
                 .andExpect(status().isOk())
@@ -443,7 +422,7 @@ class SalesForecastUploadControllerIntegrationTest {
 
         mockMvc.perform(multipart("/api/sales-forecast/upload")
                         .file(file2)
-                        .param("month", MONTH)
+                        .param("periodRef", "M:" + MONTH)
                         .param("channel", channel2)
                         .header("Authorization", "Bearer " + adminToken))
                 .andExpect(status().isOk())
@@ -467,6 +446,7 @@ class SalesForecastUploadControllerIntegrationTest {
     @Test
     void testTemplateDownload_Success() throws Exception {
         mockMvc.perform(get("/api/sales-forecast/template").param("channel", "大全聯")
+                        .param("periodRef", "M:202611")
                         .header("Authorization", "Bearer " + adminToken))
                 .andExpect(status().isOk())
                 .andExpect(header().string("Content-Type",
@@ -484,6 +464,7 @@ class SalesForecastUploadControllerIntegrationTest {
     @Test
     void testTemplateDownload_ValidExcelContent() throws Exception {
         byte[] responseBytes = mockMvc.perform(get("/api/sales-forecast/template").param("channel", "康達盛通")
+                        .param("periodRef", "M:202611")
                         .header("Authorization", "Bearer " + adminToken))
                 .andExpect(status().isOk())
                 .andReturn()
@@ -496,11 +477,12 @@ class SalesForecastUploadControllerIntegrationTest {
                 new java.io.ByteArrayInputStream(responseBytes))) {
             Sheet sheet = wb.getSheetAt(0);
             assertNotNull(sheet, "Template should have a sheet");
-            Row headerRow = sheet.getRow(0);
+            assertEquals("通路：康達盛通", sheet.getRow(0).getCell(0).getStringCellValue());
+            Row headerRow = sheet.getRow(2);
             assertNotNull(headerRow, "Template should have header row");
-            assertEquals("中類名稱", headerRow.getCell(0).getStringCellValue());
-            assertEquals("品號", headerRow.getCell(2).getStringCellValue());
-            assertEquals("箱數小計", headerRow.getCell(5).getStringCellValue());
+            assertEquals("品號", headerRow.getCell(0).getStringCellValue());
+            assertEquals("2026/11 箱數", headerRow.getCell(2).getStringCellValue());
+            assertEquals("合計箱數", headerRow.getCell(10).getStringCellValue());
         }
     }
 }

@@ -22,6 +22,10 @@
   background-color: #16a34a;
 }
 
+.toast--info {
+  background-color: #475569;
+}
+
 .toast--error {
   background-color: #dc2626;
 }

@@ -192,17 +192,7 @@ public class GiftSalesForecastService {
     }
 
     private void checkQueryPermission(Long userId, String channel, Set<String> authorities) {
-        if (authorities.contains("sales_forecast.view")) return;
-        if (authorities.contains("sales_forecast.view_own")) {
-            Integer count = jdbcTemplate.queryForObject(
-                    "SELECT COUNT(*) FROM sales_channels_users WHERE user_id = ? AND channel = ?",
-                    Integer.class, userId, channel);
-            if (count == null || count == 0) {
-                throw new AccessDeniedException("No permission for channel: " + channel);
-            }
-            return;
-        }
-        throw new AccessDeniedException("Missing required permission: sales_forecast.view or sales_forecast.view_own");
+        ChannelAccessChecker.checkView(jdbcTemplate, userId, channel, authorities);
     }
 
     @Transactional

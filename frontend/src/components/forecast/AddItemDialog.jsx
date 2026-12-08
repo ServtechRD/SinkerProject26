@@ -1,9 +1,7 @@
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect } from 'react'
 import { createForecastItem } from '../../api/forecast'
-import { getProducts } from '../../api/reference'
+import ProductPicker from './ProductPicker'
 import './AddItemDialog.css'
-
-const MIN_PRODUCT_CHARS = 3
 
 export default function AddItemDialog({ open, month, channel, onClose, onSuccess, createItemApi }) {
   const [formData, setFormData] = useState({
@@ -17,17 +15,6 @@ export default function AddItemDialog({ open, month, channel, onClose, onSuccess
   })
   const [errors, setErrors] = useState({})
   const [submitting, setSubmitting] = useState(false)
-  const [products, setProducts] = useState([])
-  const [productOpen, setProductOpen] = useState(false)
-  const [productFilter, setProductFilter] = useState('')
-  const productRef = useRef(null)
-
-  useEffect(() => {
-    if (!open) return
-    getProducts()
-      .then((data) => setProducts(Array.isArray(data) ? data : []))
-      .catch(() => setProducts([]))
-  }, [open])
 
   useEffect(() => {
     if (!open) {
@@ -41,30 +28,8 @@ export default function AddItemDialog({ open, month, channel, onClose, onSuccess
         remark: '',
       })
       setErrors({})
-      setProductFilter('')
-      setProductOpen(false)
     }
   }, [open])
-
-  const productFilterTrim = productFilter.trim()
-  const filteredProducts =
-    productFilterTrim.length >= MIN_PRODUCT_CHARS
-      ? products.filter(
-          (p) =>
-            (p.code || '').toLowerCase().includes(productFilterTrim.toLowerCase()) ||
-            (p.name || '').toLowerCase().includes(productFilterTrim.toLowerCase())
-        )
-      : []
-
-  useEffect(() => {
-    function handleClickOutside(e) {
-      if (productRef.current && !productRef.current.contains(e.target)) closeProductDropdown()
-    }
-    if (open) {
-      document.addEventListener('mousedown', handleClickOutside)
-      return () => document.removeEventListener('mousedown', handleClickOutside)
-    }
-  }, [open, productFilterTrim, formData.productCode, products])
 
   const validateForm = () => {
     const newErrors = {}
@@ -113,30 +78,16 @@ export default function AddItemDialog({ open, month, channel, onClose, onSuccess
     if (errors[field]) setErrors((prev) => ({ ...prev, [field]: undefined }))
   }
 
-  const selectProduct = (p) => {
-    handleChange('productCode', p.code)
-    handleChange('category', p.categoryName || '')
-    handleChange('spec', p.spec || '')
-    handleChange('productName', p.name || '')
-    handleChange('warehouseLocation', p.warehouseLocation || '')
-    setProductFilter(p.code)
-    setProductOpen(false)
-  }
-
-  const closeProductDropdown = () => {
-    setProductOpen(false)
-    setFormData((prev) => {
-      if (productFilterTrim === prev.productCode) return prev
-      const exact = products.find((p) => (p.code || '').trim() === productFilterTrim)
-      return {
-        ...prev,
-        productCode: productFilterTrim,
-        category: exact?.categoryName ?? prev.category,
-        spec: exact?.spec ?? prev.spec,
-        productName: exact ? exact.name : prev.productName,
-        warehouseLocation: exact?.warehouseLocation ?? prev.warehouseLocation,
-      }
-    })
+  const handleProductChange = (p) => {
+    setFormData((prev) => ({
+      ...prev,
+      productCode: p.code,
+      category: p.categoryName,
+      spec: p.spec,
+      productName: p.name,
+      warehouseLocation: p.warehouseLocation,
+    }))
+    if (errors.productCode) setErrors((prev) => ({ ...prev, productCode: undefined }))
   }
 
   if (!open) return null
@@ -171,55 +122,13 @@ export default function AddItemDialog({ open, month, channel, onClose, onSuccess
             </div>
           )}
 
-          <div className="form-field" ref={productRef}>
-            <label htmlFor="productCode">
-              品號 <span className="required">*</span>
-            </label>
-            <input
-              type="text"
-              id="productCode"
-              className={`form-input ${errors.productCode ? 'form-input--error' : ''}`}
-              value={productOpen ? productFilter : formData.productCode}
-              onChange={(e) => {
-                setProductFilter(e.target.value)
-                setProductOpen(true)
-                handleChange('category', '')
-                handleChange('spec', '')
-                handleChange('productName', '')
-                handleChange('warehouseLocation', '')
-              }}
-              onFocus={() => {
-                setProductOpen(true)
-                if (formData.productCode) setProductFilter(formData.productCode)
-              }}
-              disabled={submitting}
-              placeholder="輸入至少 3 碼以查詢"
-              autoComplete="off"
-            />
-            {errors.productCode && (
-              <span className="field-error" role="alert">
-                {errors.productCode}
-              </span>
-            )}
-            {productOpen && productFilterTrim.length >= MIN_PRODUCT_CHARS && (
-              <ul className="add-item-dropdown">
-                {filteredProducts.length === 0 ? (
-                  <li className="add-item-dropdown-empty">無符合項目</li>
-                ) : (
-                  filteredProducts.slice(0, 50).map((p) => (
-                    <li
-                      key={p.code}
-                      className="add-item-dropdown-item"
-                      onClick={() => selectProduct(p)}
-                    >
-                      <span className="add-item-product-code">{p.code}</span>
-                      <span className="add-item-product-name">{p.name}</span>
-                    </li>
-                  ))
-                )}
-              </ul>
-            )}
-          </div>
+          <ProductPicker
+            id="productCode"
+            value={formData.productCode}
+            onChange={handleProductChange}
+            error={errors.productCode}
+            disabled={submitting}
+          />
 
           <div className="form-field">
             <label htmlFor="category">中類名稱</label>

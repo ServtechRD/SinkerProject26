@@ -3,6 +3,7 @@ package com.sinker.app.dto.forecast;
 import com.fasterxml.jackson.annotation.JsonProperty;
 
 import java.time.LocalDateTime;
+import java.util.List;
 
 public class UploadResponse {
 
@@ -14,20 +15,28 @@ public class UploadResponse {
     @JsonProperty("upload_timestamp")
     private LocalDateTime uploadTimestamp;
 
+    // 相容既有前端：填期間第一個月
     private String month;
+
+    // 本次寫入的所有月份（YYYYMM，依時間排序）
+    private List<String> months;
 
     private String channel;
 
     public UploadResponse() {}
 
     public UploadResponse(int rowsProcessed, String version, LocalDateTime uploadTimestamp,
-                          String month, String channel) {
+                          List<String> months, String channel) {
         this.rowsProcessed = rowsProcessed;
         this.version = version;
         this.uploadTimestamp = uploadTimestamp;
-        this.month = month;
+        this.months = months;
+        this.month = months.isEmpty() ? null : months.get(0);
         this.channel = channel;
     }
+
+    public List<String> getMonths() { return months; }
+    public void setMonths(List<String> months) { this.months = months; }
 
     public int getRowsProcessed() { return rowsProcessed; }
     public void setRowsProcessed(int rowsProcessed) { this.rowsProcessed = rowsProcessed; }

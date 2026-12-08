@@ -1,9 +1,10 @@
 import api from './axios'
+import { filenameFromDisposition } from './forecastPeriod'
 
-export function uploadGiftForecast(file, month, channel) {
+export function uploadGiftForecast(file, periodRef, channel) {
   const formData = new FormData()
   formData.append('file', file)
-  formData.append('month', month)
+  formData.append('periodRef', periodRef)
   formData.append('channel', channel)
 
   return api
@@ -15,10 +16,10 @@ export function uploadGiftForecast(file, month, channel) {
     .then((r) => r.data)
 }
 
-export function downloadGiftTemplate(channel) {
+export function downloadGiftTemplate(channel, periodRef) {
   return api
     .get('/api/gift-sales-forecast/template', {
-      params: { channel },
+      params: { channel, periodRef },
       responseType: 'blob',
     })
     .then((r) => {
@@ -41,7 +42,10 @@ export function downloadGiftTemplate(channel) {
       const url = window.URL.createObjectURL(blob)
       const link = document.createElement('a')
       link.href = url
-      link.download = `gift_sales_forecast_template_${safeName}.xlsx`
+      // 優先用伺服器給的檔名（含期間），取不到才用後備名稱
+      link.download =
+        filenameFromDisposition(r.headers?.['content-disposition']) ||
+        `gift_sales_forecast_template_${safeName}.xlsx`
       document.body.appendChild(link)
       link.click()
       document.body.removeChild(link)
@@ -103,6 +107,13 @@ export function createGiftForecastItem(data) {
 
 export function updateGiftForecastItem(id, data) {
   return api.put(`/api/gift-sales-forecast/${id}`, data).then((r) => r.data)
+}
+
+/** 檔期資料表格：品項 × 期間各月 */
+export function getGiftPeriodGrid(periodRef, channel) {
+  return api
+    .get('/api/gift-sales-forecast/period-grid', { params: { periodRef, channel } })
+    .then((r) => r.data)
 }
 
 export function deleteGiftForecastItem(id) {

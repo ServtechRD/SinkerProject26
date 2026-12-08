@@ -3,12 +3,14 @@ package com.sinker.app.controller;
 import com.sinker.app.dto.forecast.CopyVersionResponse;
 import com.sinker.app.dto.forecast.CreateForecastRequest;
 import com.sinker.app.dto.forecast.ForecastResponse;
+import com.sinker.app.dto.forecast.PeriodGridResponse;
 import com.sinker.app.dto.forecast.SaveVersionReasonRequest;
 import com.sinker.app.dto.forecast.UpdateForecastRequest;
 import com.sinker.app.dto.forecast.VersionDiffItemDTO;
 import com.sinker.app.dto.forecast.VersionInfo;
 import com.sinker.app.exception.ResourceNotFoundException;
 import com.sinker.app.service.GiftSalesForecastService;
+import com.sinker.app.service.PeriodGridService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import org.slf4j.Logger;
@@ -36,8 +38,27 @@ public class GiftSalesForecastController {
 
     private final GiftSalesForecastService forecastService;
 
-    public GiftSalesForecastController(GiftSalesForecastService forecastService) {
+    private final PeriodGridService periodGridService;
+
+    public GiftSalesForecastController(GiftSalesForecastService forecastService,
+                                       PeriodGridService periodGridService) {
         this.forecastService = forecastService;
+        this.periodGridService = periodGridService;
+    }
+
+    @GetMapping("/period-grid")
+    @PreAuthorize("hasAnyAuthority('sales_forecast.view', 'sales_forecast.view_own')")
+    public ResponseEntity<PeriodGridResponse> getPeriodGrid(
+            @RequestParam String periodRef,
+            @RequestParam String channel,
+            @AuthenticationPrincipal com.sinker.app.security.JwtUserPrincipal principal,
+            Authentication authentication) {
+        Set<String> authorities = authentication.getAuthorities().stream()
+                .map(GrantedAuthority::getAuthority)
+                .collect(Collectors.toSet());
+        // view_own 只能查自己負責的通路，與既有查詢端點一致
+        periodGridService.checkViewPermission(principal.getUserId(), channel, authorities);
+        return ResponseEntity.ok(periodGridService.giftGrid(periodRef, channel));
     }
 
     @GetMapping

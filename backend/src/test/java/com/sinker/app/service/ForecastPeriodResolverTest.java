@@ -65,6 +65,12 @@ class ForecastPeriodResolverTest {
     }
 
     @Test
+    void resolve_periodIdTooLong() {
+        var ex = assertThrows(IllegalArgumentException.class, () -> resolver.resolve("P:99999999999"));
+        assertEquals("預估期間格式錯誤", ex.getMessage());
+    }
+
+    @Test
     void resolve_badFormat() {
         var ex = assertThrows(IllegalArgumentException.class, () -> resolver.resolve("202703"));
         assertEquals("預估期間格式錯誤", ex.getMessage());

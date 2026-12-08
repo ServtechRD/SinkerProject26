@@ -41,7 +41,7 @@ public class ForecastPeriodResolver {
             }
             return new Resolved(periodRef, monthLabel(month), List.of(month));
         }
-        if (periodRef != null && periodRef.matches("P:\\d+")) {
+        if (periodRef != null && periodRef.matches("P:\\d{1,9}")) {
             Integer id = Integer.valueOf(periodRef.substring(2));
             SalesForecastPeriod p = periodRepository.findById(id)
                     .orElseThrow(() -> new ResourceNotFoundException("Forecast period not found with id: " + id));

@@ -322,7 +322,7 @@ export default function GiftForecastUploadPage() {
             month: v.month,
             channel: selectedChannel,
             productCode,
-            productName: product?.name || null,
+            productName: product?.name || row?.product_name || null,
             category: product?.categoryName || null,
             spec: product?.spec || null,
             warehouseLocation: product?.warehouseLocation || null,

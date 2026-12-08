@@ -170,14 +170,17 @@ public class ForecastTemplateParser {
         return cells;
     }
 
-    // ponytail: 與 ExcelParserService.parseCsvLine 相同規則（逗號、雙引號），複製以免動到既有類別
+    // 以逗號分欄；雙引號包住的欄位內逗號不分欄；連續兩個雙引號（""）代表一個雙引號
     private static List<String> splitCsvLine(String line) {
         List<String> result = new ArrayList<>();
         boolean inQuotes = false;
         StringBuilder cell = new StringBuilder();
         for (int i = 0; i < line.length(); i++) {
             char c = line.charAt(i);
-            if (c == '"') {
+            if (c == '"' && inQuotes && i + 1 < line.length() && line.charAt(i + 1) == '"') {
+                cell.append('"');
+                i++;
+            } else if (c == '"') {
                 inQuotes = !inQuotes;
             } else if (c == ',' && !inQuotes) {
                 result.add(cell.toString());

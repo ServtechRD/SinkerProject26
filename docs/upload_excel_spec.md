@@ -4,20 +4,24 @@
 
 本文件詳細描述 SinkerProject26 專案中兩個 Excel 上傳功能的欄位規格、驗證規則及錯誤處理方式。此規格基於實際的 backend parser 實作，確保測試數據與系統要求完全一致。
 
-**最後更新日期**: 2026-02-25
+**最後更新日期**: 2026-12-08
 
 ---
 
 ## 1. 預測上傳 (Sales Forecast Upload)
 
+預測上傳與下載範本共用同一份新版範本格式；單月與檔期（多月）皆使用同一格式，期間內各月在同一交易寫入。
+
 ### 1.1 API Endpoint
 
-**URL**: `POST /api/sales-forecast/upload`
+**上傳**: `POST /api/sales-forecast/upload`（禮品：`POST /api/gift-sales-forecast/upload`）
 
 **請求參數**:
 - `file` (MultipartFile, 必填) - Excel 檔案 (.xlsx 格式)
-- `month` (String, 必填) - 預測月份，格式 YYYYMM (例: "202602")
+- `periodRef` (String, 必填) - 預估期間，單月 `M:YYYYMM`（例: `M:202603`）、檔期 `P:{檔期 id}`（例: `P:12`）；其他格式回 400 `預估期間格式錯誤`
 - `channel` (String, 必填) - 銷售通路
+
+**範本下載**: `GET /api/sales-forecast/template?channel=&periodRef=`（禮品：`GET /api/gift-sales-forecast/template?channel=&periodRef=`）
 
 **有效通路清單** (共 12 個):
 - 家樂福
@@ -33,57 +37,58 @@
 - 電商
 - 其他
 
-### 1.2 Excel 欄位規格
+### 1.2 Excel 範本規格
 
-| 順序 | 中文名稱 | 系統欄位名 | 資料型別 | 必填 | 長度限制 | 驗證規則 |
-|------|---------|-----------|---------|------|---------|---------|
-| 0    | 中類名稱 | category  | VARCHAR | ❌   | 100     | 可選欄位 |
-| 1    | 貨品規格 | spec      | VARCHAR | ❌   | 200     | 可選欄位 |
-| 2    | 品號     | product_code | VARCHAR | ✅ | 50      | 必填，不可空白 |
-| 3    | 品名     | product_name | VARCHAR | ❌ | 200     | 可選欄位 |
-| 4    | 庫位     | warehouse_location | VARCHAR | ❌ | 50 | 可選欄位 |
-| 5    | 箱數小計 | quantity  | DECIMAL(10,2) | ✅ | -       | 必填，必須 > 0 |
+| 列 | 內容 |
+|----|------|
+| 第 1 列 | A 欄 `通路：{channel}` |
+| 第 2 列 | A 欄 `預估期間：{label}`（單月 `YYYY-MM（單月）`；檔期 `[檔期] {name}（YYYY/MM–YYYY/MM）`） |
+| 第 3 列 | 表頭（共 11 欄） |
+| 第 4 列起 | 資料列 |
+
+**表頭（共 11 欄）**:
+
+| 欄 | 表頭 |
+|----|------|
+| 1 | `品號` |
+| 2 | `品名` |
+| 3–10 | 第 i 組（i=1..4）：`YYYY/MM 箱數`、`YYYY/MM 備註`；期間不足 4 個月的不適用組為 `（不適用）箱數`、`（不適用）備註`（表頭與資料列灰底） |
+| 11 | `合計箱數` |
 
 **重要規則**:
-- ✅ **固定欄位順序**: Excel 欄位必須按照上述 0-5 的順序排列
-- ✅ **檔案格式**: 僅接受 `.xlsx` 格式
-- ✅ **Header 行**: 必須有 header 行（第一行），至少包含 6 個欄位
-- ✅ **數量驗證**: quantity 必須為正數（> 0），不可為 0 或負數
-- ✅ **資料型別**: quantity 可為數值或字串（會自動轉換），其他欄位均為字串
-- ✅ **空行處理**: 自動跳過空行（所有欄位均為空白）
+- ✅ **檔案格式**: 僅接受 `.xlsx` 格式，且須為新版範本（可從「下載上傳範本」取得）
+- ✅ **月份比對**: 範本內各組月份須與所選預估期間的月份一致
+- ✅ **數量驗證**: 箱數須為數字且不可為負數
+- ✅ **空行處理**: 自動跳過空行
+- ✅ **同一交易**: 期間內各月同一交易寫入；任一月鎖定（非補登中）回 403（由 `ForecastEditGuard` 拋出）
+- ✅ **品號**: 未知品號回 400，沿用既有訊息格式
 
 ### 1.3 範例數據行
 
-**Header 行**:
+**第 1–3 列（單月 2026/03）**:
 ```
-中類名稱 | 貨品規格 | 品號 | 品名 | 庫位 | 箱數小計
-```
-
-**正常數據行**:
-```
-飲料類 | 330ml罐裝 | P001 | 可口可樂 | A區 | 100.50
-零食類 | 150g袋裝 | P002 | 洋芋片 | B區 | 250.00
+通路：家樂福
+預估期間：2026-03（單月）
+品號 | 品名 | 2026/03 箱數 | 2026/03 備註 | （不適用）箱數 | （不適用）備註 | （不適用）箱數 | （不適用）備註 | （不適用）箱數 | （不適用）備註 | 合計箱數
 ```
 
-**最小必填數據行** (僅填必填欄位):
+**資料列**:
 ```
- |  | P003 |  |  | 50.75
+P001 | 可口可樂 | 125.50 | | | | | | | | 125.50
+P002 | 雪碧 | 150.50 | 急單 | | | | | | | 150.50
 ```
 
 ### 1.4 錯誤情境與預期錯誤訊息
 
-| 錯誤情境 | Excel 內容 | 預期錯誤訊息 |
-|---------|-----------|-------------|
-| 缺失品號 | 品號欄位為空 | `Row X: 品號 (product_code) is required` |
-| 缺失數量 | 箱數小計欄位為空 | `Row X: 箱數小計 (quantity) is required` |
-| 數量為零 | 箱數小計 = 0 | `Row X: 箱數小計 (quantity) must be positive` |
-| 數量為負數 | 箱數小計 = -10 | `Row X: 箱數小計 (quantity) must be positive` |
-| 數量為文字 | 箱數小計 = "abc" | `Row X: 箱數小計 (quantity) must be a valid number` |
-| 檔案格式錯誤 | .xls, .csv 等 | `Invalid file format. Only .xlsx files are accepted` |
-| 欄位不足 | 少於 6 個欄位 | `Excel file is missing required columns. Expected 6 columns: 中類名稱, 貨品規格, 品號, 品名, 庫位, 箱數小計` |
-| 空檔案 | 僅有 header 無數據 | `Excel file has no data rows (only header or empty)` |
+| 錯誤情境 | 預期錯誤訊息 (HTTP 400) |
+|---------|-------------|
+| 舊格式或表頭不符 | `請使用新版範本（可從「下載上傳範本」取得）` |
+| 範本月份與所選期間不符 | `範本月份與所選預估期間不符` |
+| 箱數為負數 | `第 {n} 列 {YYYY/MM} 箱數不可為負數`（n 為 Excel 列號） |
+| 箱數非數字 | `第 {n} 列 {YYYY/MM} 箱數格式錯誤` |
+| periodRef 格式錯誤 | `預估期間格式錯誤` |
 
-**實作參考**: `/backend/src/main/java/com/sinker/app/service/ExcelParserService.java` (lines 21-28, 123-168)
+**實作參考**: `/backend/src/main/java/com/sinker/app/service/ForecastTemplateParser.java`（解析）、`ForecastPeriodResolver.java`（periodRef 解析）、`SalesForecastUploadService.java`（寫入）
 
 ---
 
@@ -175,7 +180,7 @@
 
 | 功能 | Parser 類別 | 欄位檢測方式 |
 |------|------------|-------------|
-| 預測上傳 | `com.sinker.app.service.ExcelParserService` | 固定順序 (COL_CATEGORY=0, ..., COL_QUANTITY=5) |
+| 預測上傳 | `com.sinker.app.service.ForecastTemplateParser` | 固定 11 欄新版範本（第 3 列表頭、第 4 列起資料） |
 | 週生產排程 | `com.sinker.app.service.WeeklyScheduleExcelParser` | 動態檢測 (透過中文 header 名稱匹配) |
 
 ---
@@ -209,6 +214,7 @@
 | 日期 | 版本 | 變更內容 | 作者 |
 |------|------|---------|------|
 | 2026-02-25 | 1.0 | 初始版本，完整規格文件 | Claude |
+| 2026-12-08 | 1.1 | 預測上傳改為新版共用範本（periodRef、11 欄範本、範本下載） | F132 |
 
 ---
 

@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { formatMonth } from '../../utils/dateTime'
+import ProductPicker from './ProductPicker'
 import './AddItemDialog.css'
 
 /**
@@ -14,6 +15,7 @@ export default function PeriodItemDialog({ open, ...props }) {
 function DialogBody({ months, row, onClose, onSave }) {
   const isNew = !row
   const [code, setCode] = useState('')
+  const [name, setName] = useState('')
   // 輸入框一律用字串；無資料的月份為空字串
   const [cells, setCells] = useState(() =>
     months.map((m) => {
@@ -55,27 +57,36 @@ function DialogBody({ months, row, onClose, onSave }) {
         </div>
         <form onSubmit={handleSubmit} className="add-item-form" noValidate>
           {error && <div className="form-error" role="alert">{error}</div>}
-          <div className="form-field">
-            {isNew ? (
-              <>
-                <label htmlFor="period-item-code">品號 <span className="required">*</span></label>
+          {isNew ? (
+            <>
+              <ProductPicker
+                id="period-item-code"
+                value={code}
+                onChange={(p) => {
+                  setCode(p.code)
+                  setName(p.name)
+                }}
+                disabled={submitting}
+              />
+              <div className="form-field">
+                <label htmlFor="period-item-name">品名</label>
                 <input
-                  id="period-item-code"
+                  id="period-item-name"
                   type="text"
-                  className="form-input"
-                  value={code}
-                  onChange={(e) => setCode(e.target.value)}
-                  disabled={submitting}
-                  autoComplete="off"
+                  className="form-input form-input--readonly"
+                  value={name}
+                  readOnly
+                  tabIndex={-1}
+                  placeholder="依品號選擇後自動帶出"
                 />
-              </>
-            ) : (
-              <>
-                <label>品號</label>
-                <div>{row.product_code} {row.product_name}</div>
-              </>
-            )}
-          </div>
+              </div>
+            </>
+          ) : (
+            <div className="form-field">
+              <label>品號</label>
+              <div>{row.product_code} {row.product_name}</div>
+            </div>
+          )}
           {cells.map((c, i) => (
             <div className="form-field" key={c.month}>
               <label htmlFor={`pq-${c.month}`}>{formatMonth(c.month)} 箱數</label>

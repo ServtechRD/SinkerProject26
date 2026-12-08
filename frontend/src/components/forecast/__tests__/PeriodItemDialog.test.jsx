@@ -3,6 +3,13 @@ import { render, screen, fireEvent } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import PeriodItemDialog from '../PeriodItemDialog'
 
+vi.mock('../../../api/reference', () => ({
+  getProducts: vi.fn().mockResolvedValue([
+    { code: 'ABC001', name: '甲品', categoryName: 'c', spec: 's', warehouseLocation: 'w' },
+    { code: 'XYZ002', name: '乙品' },
+  ]),
+}))
+
 const months = ['202611', '202612']
 const row = {
   product_code: 'P1',
@@ -62,6 +69,16 @@ describe('PeriodItemDialog', () => {
       ],
       'P9'
     )
+  })
+
+  it('新增模式輸入關鍵字出現選單，點選後送出帶所選品號並顯示品名', async () => {
+    const user = userEvent.setup()
+    const { onSave } = setup({ row: null })
+    await user.type(screen.getByLabelText('品號', { exact: false }), 'abc')
+    await user.click(await screen.findByText('甲品'))
+    expect(screen.getByDisplayValue('甲品')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: '儲存' }))
+    expect(onSave).toHaveBeenCalledWith(expect.any(Array), 'ABC001')
   })
 
   it('負數擋下', async () => {

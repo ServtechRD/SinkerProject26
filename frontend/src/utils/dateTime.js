@@ -42,3 +42,9 @@ export function remainingText(expiresAt, now = new Date()) {
   const m = totalMin % 60
   return d > 0 ? `剩餘 ${d} 天 ${h} 小時` : `剩餘 ${h} 小時 ${m} 分`
 }
+
+/** YYYYMM 轉成顯示用 YYYY/MM；格式不符時原樣回傳 */
+export function formatMonth(m) {
+  const s = String(m ?? '')
+  return /^\d{6}$/.test(s) ? `${s.slice(0, 4)}/${s.slice(4, 6)}` : s
+}

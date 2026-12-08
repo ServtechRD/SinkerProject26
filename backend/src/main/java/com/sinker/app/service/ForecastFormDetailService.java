@@ -79,7 +79,7 @@ public class ForecastFormDetailService {
                 .map(l -> l.getAction() == FormLogAction.MANUAL_CLOSE ? "MANUAL" : "AUTO")
                 .orElse(null);
 
-        return new FormDetailResponse(ConfigResponse.fromEntity(config), closeType, channels);
+        return new FormDetailResponse(ConfigResponse.fromEntity(config), closeType, channels, null);
     }
 
     @Transactional(readOnly = true)

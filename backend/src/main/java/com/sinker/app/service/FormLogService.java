@@ -61,6 +61,7 @@ public class FormLogService {
                 l.getOperatorId() == null ? "系統" : names.getOrDefault(l.getOperatorId(), "使用者#" + l.getOperatorId()),
                 l.getAction().name(),
                 l.getChannel(),
-                l.getDetail())).toList();
+                l.getDetail(),
+                l.getMonth())).toList();
     }
 }

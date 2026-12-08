@@ -274,3 +274,13 @@
 .fc-detail-section {
   margin-top: 20px;
 }
+
+.badge--type {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 12px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  background: #e0e7ff;
+  color: #4338ca;
+}

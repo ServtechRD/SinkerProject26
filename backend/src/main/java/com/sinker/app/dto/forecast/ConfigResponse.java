@@ -8,6 +8,7 @@ public class ConfigResponse {
 
     private Integer id;
     private String month;
+    private Integer periodId;
     private LocalDateTime autoCloseAt;
     private Boolean isClosed;
     private LocalDateTime closedAt;
@@ -19,6 +20,7 @@ public class ConfigResponse {
         ConfigResponse dto = new ConfigResponse();
         dto.setId(entity.getId());
         dto.setMonth(entity.getMonth());
+        dto.setPeriodId(entity.getPeriodId());
         dto.setAutoCloseAt(entity.getAutoCloseAt());
         dto.setIsClosed(entity.getIsClosed());
         dto.setClosedAt(entity.getClosedAt());
@@ -32,6 +34,9 @@ public class ConfigResponse {
 
     public String getMonth() { return month; }
     public void setMonth(String month) { this.month = month; }
+
+    public Integer getPeriodId() { return periodId; }
+    public void setPeriodId(Integer periodId) { this.periodId = periodId; }
 
     public LocalDateTime getAutoCloseAt() { return autoCloseAt; }
     public void setAutoCloseAt(LocalDateTime autoCloseAt) { this.autoCloseAt = autoCloseAt; }

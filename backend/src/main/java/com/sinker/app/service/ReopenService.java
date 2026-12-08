@@ -49,11 +49,18 @@ public class ReopenService {
         this.channelProperties = channelProperties;
     }
 
-    /** 開放補登：任一通路不符規則則整批不建立 */
+    /** 開放補登（單月入口）：檔期成員月須由檔期開放；任一通路不符規則則整批不建立 */
     @Transactional
     public void open(Integer configId, ReopenRequest request, Long userId) {
         SalesForecastConfig config = configRepository.findById(configId)
                 .orElseThrow(() -> new ResourceNotFoundException("Forecast config not found with id: " + configId));
+        rejectPeriodMember(config);
+        openWindow(config, request, userId);
+    }
+
+    /** 不帶檔期守衛的開放補登，供 ForecastPeriodService 對各成員月呼叫 */
+    @Transactional
+    void openWindow(SalesForecastConfig config, ReopenRequest request, Long userId) {
         if (!Boolean.TRUE.equals(config.getIsClosed())) {
             throw new IllegalArgumentException("表單尚未結束新增，不需開放補登");
         }
@@ -103,6 +110,13 @@ public class ReopenService {
     public void end(Integer configId, Integer windowId, Long userId) {
         SalesForecastConfig config = configRepository.findById(configId)
                 .orElseThrow(() -> new ResourceNotFoundException("Forecast config not found with id: " + configId));
+        rejectPeriodMember(config);
+        endWindow(config, windowId, userId);
+    }
+
+    /** 不帶檔期守衛的提前結束，供 ForecastPeriodService 對各成員月呼叫 */
+    @Transactional
+    void endWindow(SalesForecastConfig config, Integer windowId, Long userId) {
         SalesForecastReopenWindow w = windowRepository.findById(windowId)
                 .filter(x -> x.getMonth().equals(config.getMonth()))
                 .orElseThrow(() -> new ResourceNotFoundException("Reopen window not found with id: " + windowId));
@@ -110,6 +124,12 @@ public class ReopenService {
             throw new IllegalArgumentException("此補登已結束");
         }
         finishWindows(config.getMonth(), List.of(w), userId);
+    }
+
+    private static void rejectPeriodMember(SalesForecastConfig config) {
+        if (config.getPeriodId() != null) {
+            throw new IllegalArgumentException("此月份屬於檔期，請由檔期開放或結束補登");
+        }
     }
 
     /** 已到期但尚未結束補登的月份（不重複，保持出現順序） */

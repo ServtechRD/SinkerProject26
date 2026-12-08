@@ -1,5 +1,6 @@
 package com.sinker.app.scheduler;
 
+import com.sinker.app.service.ForecastPeriodService;
 import com.sinker.app.service.ReopenService;
 import com.sinker.app.service.SalesForecastConfigService;
 import org.slf4j.Logger;
@@ -18,9 +19,13 @@ public class AutoCloseScheduler {
 
     private final ReopenService reopenService;
 
-    public AutoCloseScheduler(SalesForecastConfigService service, ReopenService reopenService) {
+    private final ForecastPeriodService periodService;
+
+    public AutoCloseScheduler(SalesForecastConfigService service, ReopenService reopenService,
+                              ForecastPeriodService periodService) {
         this.service = service;
         this.reopenService = reopenService;
+        this.periodService = periodService;
     }
 
     /** 每分鐘：自動截止到期的月份、結束到期的補登 */
@@ -33,6 +38,14 @@ public class AutoCloseScheduler {
             }
         } catch (Exception e) {
             log.error("AutoCloseScheduler - 自動截止失敗", e);
+        }
+        try {
+            int closedPeriods = periodService.autoCloseDuePeriods();
+            if (closedPeriods > 0) {
+                log.info("AutoCloseScheduler - {} period(s) auto-closed", closedPeriods);
+            }
+        } catch (Exception e) {
+            log.error("AutoCloseScheduler - 檔期自動截止失敗", e);
         }
         List<String> months;
         try {

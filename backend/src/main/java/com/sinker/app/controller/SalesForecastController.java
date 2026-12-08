@@ -6,6 +6,8 @@ import com.sinker.app.dto.forecast.ForecastResponse;
 import com.sinker.app.dto.forecast.FormSummaryResponse;
 import com.sinker.app.dto.forecast.FormVersionListItemDTO;
 import com.sinker.app.dto.forecast.IntegrationRowDTO;
+import com.sinker.app.dto.forecast.PeriodGridResponse;
+import com.sinker.app.service.PeriodGridService;
 import com.sinker.app.dto.forecast.SaveFormSummaryVersionRequest;
 import com.sinker.app.dto.forecast.SaveVersionReasonRequest;
 import com.sinker.app.dto.forecast.UpdateForecastRequest;
@@ -46,12 +48,31 @@ public class SalesForecastController {
     private final ForecastIntegrationService integrationService;
     private final FormSummaryService formSummaryService;
 
+    private final PeriodGridService periodGridService;
+
     public SalesForecastController(SalesForecastService forecastService,
                                     ForecastIntegrationService integrationService,
-                                    FormSummaryService formSummaryService) {
+                                    FormSummaryService formSummaryService,
+                                    PeriodGridService periodGridService) {
         this.forecastService = forecastService;
         this.integrationService = integrationService;
         this.formSummaryService = formSummaryService;
+        this.periodGridService = periodGridService;
+    }
+
+    @GetMapping("/period-grid")
+    @PreAuthorize("hasAnyAuthority('sales_forecast.view', 'sales_forecast.view_own')")
+    public ResponseEntity<PeriodGridResponse> getPeriodGrid(
+            @RequestParam String periodRef,
+            @RequestParam String channel,
+            @AuthenticationPrincipal JwtUserPrincipal principal,
+            Authentication authentication) {
+        Set<String> authorities = authentication.getAuthorities().stream()
+                .map(GrantedAuthority::getAuthority)
+                .collect(Collectors.toSet());
+        // view_own 只能查自己負責的通路，與既有查詢端點一致
+        periodGridService.checkViewPermission(principal.getUserId(), channel, authorities);
+        return ResponseEntity.ok(periodGridService.salesGrid(periodRef, channel));
     }
 
     @GetMapping

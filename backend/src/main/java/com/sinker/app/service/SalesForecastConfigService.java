@@ -134,7 +134,7 @@ public class SalesForecastConfigService {
     @Transactional
     public SalesForecastConfig closeMonth(SalesForecastConfig config, FormLogAction action, Long userId, String detail) {
         config.setIsClosed(true);
-        // closed_at 沿用既有寫法（前端以 UTC 轉台灣時間顯示）
+        // closed_at 沿用既有寫法（前端以 UTC 轉台灣時間顯示）；與檔期的 closedAt（注入 Clock，台灣時間）不同
         config.setClosedAt(LocalDateTime.now());
         config.setUpdatedAt(LocalDateTime.now());
         SalesForecastConfig saved = repository.save(config);

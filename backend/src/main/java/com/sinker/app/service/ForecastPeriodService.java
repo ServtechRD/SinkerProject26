@@ -66,7 +66,8 @@ public class ForecastPeriodService {
     @Transactional
     public PeriodResponse create(CreatePeriodRequest req) {
         MonthRangeUtil.validateMonthRange(req.getStartMonth(), req.getEndMonth());
-        if (periodRepository.existsByName(req.getName())) {
+        String name = req.getName().trim();
+        if (periodRepository.existsByName(name)) {
             throw new IllegalArgumentException("檔期名稱已存在");
         }
         List<String> months = MonthRangeUtil.listMonthsInRange(req.getStartMonth(), req.getEndMonth());
@@ -80,7 +81,7 @@ public class ForecastPeriodService {
         LocalDateTime autoCloseAt = SalesForecastConfigService.parseDateTime(req.getAutoCloseAt());
         LocalDateTime now = LocalDateTime.now(clock);
         SalesForecastPeriod period = new SalesForecastPeriod();
-        period.setName(req.getName());
+        period.setName(name);
         period.setStartMonth(req.getStartMonth());
         period.setEndMonth(req.getEndMonth());
         period.setAutoCloseAt(autoCloseAt);
@@ -169,7 +170,7 @@ public class ForecastPeriodService {
     public void reopen(Integer periodId, ReopenRequest req, Long userId) {
         find(periodId);
         for (SalesForecastConfig m : members(periodId)) {
-            reopenService.open(m.getId(), req, userId);
+            reopenService.openWindow(m, req, userId);
         }
     }
 
@@ -181,7 +182,7 @@ public class ForecastPeriodService {
         for (SalesForecastConfig m : members(periodId)) {
             Optional<SalesForecastReopenWindow> w = editGuard.activeWindow(m.getMonth(), channel);
             if (w.isPresent()) {
-                reopenService.end(m.getId(), w.get().getId(), userId);
+                reopenService.endWindow(m, w.get().getId(), userId);
                 any = true;
             }
         }

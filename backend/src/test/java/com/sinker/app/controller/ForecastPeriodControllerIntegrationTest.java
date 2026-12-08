@@ -157,4 +157,43 @@ class ForecastPeriodControllerIntegrationTest {
         assertEquals(2, jdbc.queryForObject("SELECT COUNT(*) FROM sales_forecast_reopen_window "
                 + "WHERE month IN ('209901','209902') AND channel = '全聯' AND ended_at IS NOT NULL", Integer.class));
     }
+
+    @Test
+    void reopen_memberFails_rollsBackAllMonths() throws Exception {
+        String created = mockMvc.perform(post("/api/sales-forecast/period")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(periodJson("IT-回滾", "209903", "209904")))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString(java.nio.charset.StandardCharsets.UTF_8);
+        Integer periodId = com.jayway.jsonpath.JsonPath.read(created, "$.id");
+
+        for (String month : new String[]{"209903", "209904"}) {
+            jdbc.update("INSERT INTO sales_forecast (month, channel, version, category, spec, product_name, product_code, "
+                    + "warehouse_location, quantity, remark, is_modified, created_at, updated_at) "
+                    + "VALUES (?, '全聯', ?, '果凍', '1000g', '蒟蒻果凍', 'P1', 'C425', 10, '', false, NOW(), NOW())",
+                    month, "2099/01/01 10:00:00(全聯)");
+        }
+        mockMvc.perform(put("/api/sales-forecast/period/" + periodId)
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"isClosed\":true}"))
+                .andExpect(status().isOk());
+
+        // 第 2 個月已有進行中的補登（模擬不符前提），第 1 個月則符合
+        jdbc.update("INSERT INTO sales_forecast_reopen_window (month, channel, expires_at, reason, opened_by, opened_at) "
+                + "VALUES ('209904', '全聯', '2099-06-01 18:00:00', '既有補登', 1, NOW())");
+
+        mockMvc.perform(post("/api/sales-forecast/period/" + periodId + "/reopen")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"channels\":[\"全聯\"],\"expiresAt\":\"2099-06-01T18:00\",\"reason\":\"新品追加\"}"))
+                .andExpect(status().is4xxClientError());
+
+        // 第 1 個月的寫入必須被回滾；第 2 個月只剩原本那筆
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM sales_forecast_reopen_window "
+                + "WHERE month = '209903'", Integer.class));
+        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM sales_forecast_reopen_window "
+                + "WHERE month = '209904'", Integer.class));
+    }
 }

@@ -112,6 +112,26 @@ class ForecastPeriodServiceTest {
     }
 
     @Test
+    void create_nameIsTrimmed() {
+        when(periodRepository.existsByName("2027 CNY")).thenReturn(false);
+        when(configRepository.findByMonthIn(anyCollection())).thenReturn(List.of());
+        when(periodRepository.save(any(SalesForecastPeriod.class))).thenAnswer(inv -> {
+            SalesForecastPeriod p = inv.getArgument(0);
+            p.setId(5);
+            return p;
+        });
+        CreatePeriodRequest req = createReq("202611", "202702");
+        req.setName("  2027 CNY  ");
+
+        service.create(req);
+
+        verify(periodRepository).existsByName("2027 CNY");
+        ArgumentCaptor<SalesForecastPeriod> cap = ArgumentCaptor.forClass(SalesForecastPeriod.class);
+        verify(periodRepository).save(cap.capture());
+        assertEquals("2027 CNY", cap.getValue().getName());
+    }
+
+    @Test
     void create_overlap_throwsWithMonths() {
         when(periodRepository.existsByName("2027 CNY")).thenReturn(false);
         SalesForecastConfig a = new SalesForecastConfig();
@@ -231,9 +251,9 @@ class ForecastPeriodServiceTest {
 
         service.reopen(5, req, 7L);
 
-        ArgumentCaptor<Integer> ids = ArgumentCaptor.forClass(Integer.class);
-        verify(reopenService, times(4)).open(ids.capture(), same(req), eq(7L));
-        assertEquals(List.of(11, 12, 13, 14), ids.getAllValues());
+        ArgumentCaptor<SalesForecastConfig> cfgs = ArgumentCaptor.forClass(SalesForecastConfig.class);
+        verify(reopenService, times(4)).openWindow(cfgs.capture(), same(req), eq(7L));
+        assertEquals(List.of(11, 12, 13, 14), cfgs.getAllValues().stream().map(SalesForecastConfig::getId).toList());
     }
 
     @Test
@@ -243,7 +263,7 @@ class ForecastPeriodServiceTest {
         ReopenRequest req = reopenReq();
         // 第 1 次成功、第 2 次（第 2 個成員月）拋例外
         doNothing().doThrow(new IllegalArgumentException("已在補登中"))
-                .when(reopenService).open(anyInt(), any(), any());
+                .when(reopenService).openWindow(any(), any(), any());
 
         assertThrows(IllegalArgumentException.class, () -> service.reopen(5, req, 7L));
     }
@@ -266,7 +286,8 @@ class ForecastPeriodServiceTest {
         service.endReopen(5, "全聯", 7L);
 
         for (int i = 0; i < 4; i++) {
-            verify(reopenService).end(11 + i, 100 + i, 7L);
+            final int finalI = i;
+            verify(reopenService).endWindow(argThat(c -> c.getId() == 11 + finalI), eq(100 + i), eq(7L));
         }
     }
 
@@ -280,7 +301,7 @@ class ForecastPeriodServiceTest {
                 () -> service.endReopen(5, "全聯", 7L));
 
         assertEquals("此通路沒有進行中的補登", ex.getMessage());
-        verify(reopenService, never()).end(any(), any(), any());
+        verify(reopenService, never()).endWindow(any(), any(), any());
     }
 
     private FormDetailResponse detailOf(String month, LocalDateTime salesAt, int corrections) {

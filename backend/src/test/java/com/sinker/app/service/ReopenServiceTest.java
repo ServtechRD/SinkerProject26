@@ -62,6 +62,28 @@ class ReopenServiceTest {
     }
 
     @Test
+    void open_periodMember_throws() {
+        SalesForecastConfig c = config(true);
+        c.setPeriodId(5);
+        when(configRepository.findById(1)).thenReturn(Optional.of(c));
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
+                () -> service.open(1, request("2026-12-12T18:00", "康達盛通"), 7L));
+        assertEquals("此月份屬於檔期，請由檔期開放或結束補登", ex.getMessage());
+        verify(windowRepository, never()).save(any());
+    }
+
+    @Test
+    void end_periodMember_throws() {
+        SalesForecastConfig c = config(true);
+        c.setPeriodId(5);
+        when(configRepository.findById(1)).thenReturn(Optional.of(c));
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
+                () -> service.end(1, 9, 7L));
+        assertEquals("此月份屬於檔期，請由檔期開放或結束補登", ex.getMessage());
+        verify(windowRepository, never()).save(any());
+    }
+
+    @Test
     void open_notClosed_throws() {
         when(configRepository.findById(1)).thenReturn(Optional.of(config(false)));
         IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,

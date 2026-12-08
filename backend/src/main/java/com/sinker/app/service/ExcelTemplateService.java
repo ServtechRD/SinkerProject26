@@ -2,6 +2,7 @@ package com.sinker.app.service;
 
 import com.sinker.app.dto.forecast.PeriodGridResponse;
 import org.apache.poi.ss.usermodel.*;
+import org.apache.poi.ss.util.CellReference;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.springframework.stereotype.Service;
 
@@ -18,8 +19,9 @@ public class ExcelTemplateService {
 
     /** 檔名：前綴 + 通路 + 期間標籤（去除符號，只留文字與數字） */
     public static String filename(String prefix, String channel, String label) {
-        String safeChannel = channel != null ? channel.replace("/", "_") : "channel";
-        return prefix + safeChannel + "_" + label.replaceAll("[^\\p{L}\\p{N}]", "") + ".xlsx";
+        String safeChannel = channel != null ? channel.replaceAll("[^\\p{L}\\p{N}]", "") : "";
+        return prefix + (safeChannel.isEmpty() ? "channel" : safeChannel) + "_"
+                + label.replaceAll("[^\\p{L}\\p{N}]", "") + ".xlsx";
     }
 
     public byte[] generateTemplate(String channel, ForecastPeriodResolver.Resolved period,
@@ -66,7 +68,13 @@ public class ExcelTemplateService {
                         row.createCell(3 + 2 * g).setCellValue(cell.getRemark());
                     }
                 }
-                row.createCell(TOTAL_COL).setCellValue(item.getTotal().doubleValue());
+                // 合計為公式：只加總期間內各月的箱數欄，業務改箱數後自動更新
+                StringBuilder sum = new StringBuilder("SUM(");
+                for (int g = 0; g < months.size(); g++) {
+                    if (g > 0) sum.append(',');
+                    sum.append(CellReference.convertNumToColString(2 + 2 * g)).append(r);
+                }
+                row.createCell(TOTAL_COL).setCellFormula(sum.append(')').toString());
             }
 
             for (int i = 0; i <= TOTAL_COL; i++) {

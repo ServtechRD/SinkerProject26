@@ -243,6 +243,41 @@ class ForecastPeriodControllerIntegrationTest {
                 .andExpect(status().isOk());
     }
 
+    /** 只有 upload 權限：通過 @PreAuthorize，是否為通路負責人完全由 checkTemplateAccess 決定 */
+    @Test
+    void salesTemplate_僅upload_非負責人403_負責人200() throws Exception {
+        String token = tokenForRole("it-uploader", "sales_forecast.upload");
+        jdbc.update("INSERT INTO sales_channels_users (user_id, channel) VALUES (?, 'IT-通路A')", adminId());
+        jdbc.update("INSERT INTO sales_forecast_config (month) VALUES ('209901')");
+
+        mockMvc.perform(get("/api/sales-forecast/template")
+                        .param("periodRef", "M:209901").param("channel", "IT-通路B")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/sales-forecast/template")
+                        .param("periodRef", "M:209901").param("channel", "IT-通路A")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.content()
+                        .contentTypeCompatibleWith("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"));
+    }
+
+    @Test
+    void giftTemplate_僅upload_非負責人403_負責人200() throws Exception {
+        String token = tokenForRole("it-uploader", "sales_forecast.upload");
+        jdbc.update("INSERT INTO sales_channels_users (user_id, channel) VALUES (?, 'IT-通路A')", adminId());
+        jdbc.update("INSERT INTO sales_forecast_config (month) VALUES ('209901')");
+
+        mockMvc.perform(get("/api/gift-sales-forecast/template")
+                        .param("periodRef", "M:209901").param("channel", "IT-通路B")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/gift-sales-forecast/template")
+                        .param("periodRef", "M:209901").param("channel", "IT-通路A")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk());
+    }
+
     @Test
     void giftPeriodGrid_無檢視權限_403() throws Exception {
         String token = tokenForRole("it-no-perm");

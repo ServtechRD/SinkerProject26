@@ -2,6 +2,7 @@ package com.sinker.app.service;
 
 import com.sinker.app.dto.forecast.PeriodGridResponse;
 import org.apache.poi.ss.usermodel.Cell;
+import org.apache.poi.ss.usermodel.CellType;
 import org.apache.poi.ss.usermodel.FillPatternType;
 import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.ss.usermodel.Sheet;
@@ -108,7 +109,9 @@ class ExcelTemplateServiceTest {
             assertEquals(100.0, r.getCell(2).getNumericCellValue());
             assertEquals(500.0, r.getCell(4).getNumericCellValue());
             assertEquals("12月替換新品", str(r, 5));
-            assertEquals(620.5, r.getCell(10).getNumericCellValue());
+            // 合計為公式，範圍只含期間內 4 個月的箱數欄（第 4 列）
+            assertEquals(CellType.FORMULA, r.getCell(10).getCellType());
+            assertEquals("SUM(C4,E4,G4,I4)", r.getCell(10).getCellFormula());
         }
 
         // 往返：產生的範本必須能被 Task 2 的解析器原樣讀回
@@ -126,7 +129,26 @@ class ExcelTemplateServiceTest {
     void filename_stripsSymbolsFromLabel() {
         assertEquals("銷售預估量上傳範本_全聯_檔期2027CNY202611202702.xlsx",
                 ExcelTemplateService.filename("銷售預估量上傳範本_", "全聯", LABEL));
-        assertEquals("禮品銷售預估量上傳範本_a_b_202611單月.xlsx",
-                ExcelTemplateService.filename("禮品銷售預估量上傳範本_", "a/b", "2026-11（單月）"));
+        // 通路中的 / \ " 換行等符號一律去除
+        assertEquals("禮品銷售預估量上傳範本_abcde_202611單月.xlsx",
+                ExcelTemplateService.filename("禮品銷售預估量上傳範本_", "a/b\\c\"d\ne", "2026-11（單月）"));
+    }
+
+    @Test
+    void singleMonth_roundTripAndFormula() throws IOException {
+        List<String> one = List.of("202611");
+        PeriodGridResponse grid = new PeriodGridResponse("x", one, List.of(
+                new PeriodGridResponse.Row("P1", "品一",
+                        List.of(new PeriodGridResponse.Cell("202611", 1, new BigDecimal("7"), "備註一")),
+                        new BigDecimal("7"))));
+        byte[] bytes = service.generateTemplate("全聯", period("2026-11（單月）", one), grid);
+        try (XSSFWorkbook wb = new XSSFWorkbook(new ByteArrayInputStream(bytes))) {
+            assertEquals("SUM(C4)", wb.getSheetAt(0).getRow(3).getCell(10).getCellFormula());
+        }
+        var file = new MockMultipartFile("file", "t.xlsx", "application/octet-stream", bytes);
+        var rows = new ForecastTemplateParser().parse(file, one);
+        assertEquals(1, rows.size());
+        assertEquals(0, new BigDecimal("7").compareTo(rows.get(0).values().get(0).quantity()));
+        assertEquals("備註一", rows.get(0).values().get(0).remark());
     }
 }

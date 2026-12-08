@@ -14,6 +14,10 @@ public class SalesForecastConfig {
     @Column(nullable = false, unique = true, length = 7)
     private String month;
 
+    /** 所屬檔期；單月表單為 null */
+    @Column(name = "period_id")
+    private Integer periodId;
+
     @Column(name = "auto_close_at", nullable = false)
     private LocalDateTime autoCloseAt;
 
@@ -34,6 +38,9 @@ public class SalesForecastConfig {
 
     public String getMonth() { return month; }
     public void setMonth(String month) { this.month = month; }
+
+    public Integer getPeriodId() { return periodId; }
+    public void setPeriodId(Integer periodId) { this.periodId = periodId; }
 
     public LocalDateTime getAutoCloseAt() { return autoCloseAt; }
     public void setAutoCloseAt(LocalDateTime autoCloseAt) { this.autoCloseAt = autoCloseAt; }

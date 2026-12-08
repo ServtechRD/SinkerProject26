@@ -82,6 +82,8 @@ export default function ForecastUploadPage() {
   const [periodOptions, setPeriodOptions] = useState([])
   const [optionsLoading, setOptionsLoading] = useState(true)
   const [selectedPeriod, setSelectedPeriod] = useState(null)
+  // 最後一次選到的期間 ref：輸入中間態 selectedPeriod 為 null，需靠它判斷是否換了期間
+  const lastPeriodRef = useRef(null)
   // 單月沿用既有邏輯：selectedMonth 取自選項的第一個月份；選檔期時為空（檔期畫面見後續 task）
   const isPeriod = selectedPeriod?.kind === 'PERIOD'
   const selectedMonth = selectedPeriod && !isPeriod ? selectedPeriod.months[0] : ''
@@ -487,8 +489,12 @@ export default function ForecastUploadPage() {
                   value={selectedPeriod}
                   onChange={(opt) => {
                     setSelectedPeriod(opt)
-                    setSelectedChannel('')
-                    setQueryClicked(false)
+                    // 輸入中間態（null）保留通路；實際換了期間才重設通路與查詢狀態
+                    if (opt && opt.ref !== lastPeriodRef.current) {
+                      setSelectedChannel('')
+                      setQueryClicked(false)
+                    }
+                    if (opt) lastPeriodRef.current = opt.ref
                   }}
                 />
               </div>

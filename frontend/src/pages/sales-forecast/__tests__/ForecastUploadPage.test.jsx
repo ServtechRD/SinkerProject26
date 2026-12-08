@@ -253,6 +253,28 @@ describe('ForecastUploadPage', () => {
     expect(getForecastVersions).not.toHaveBeenCalled()
   })
 
+  it('期間輸入中間態不清通路；同一 ref 重選保留，選另一期間才清空', async () => {
+    const user = userEvent.setup()
+    listConfigs.mockResolvedValue(mockConfigs)
+    renderPage({ permissions: ['sales_forecast.upload'], channels: ['康達盛通'] })
+    await waitFor(() => expect(screen.getByLabelText('預估期間', { exact: false })).toBeInTheDocument())
+    const periodInput = screen.getByLabelText('預估期間', { exact: false })
+    pickPeriod('202601')
+    await user.selectOptions(screen.getByLabelText('通路', { exact: false }), '康達盛通')
+
+    // 打到不完整文字：已選通路保留
+    fireEvent.change(periodInput, { target: { value: '2026-0' } })
+    expect(screen.getByLabelText('通路', { exact: false })).toHaveValue('康達盛通')
+
+    // 選回同一個 label：通路仍保留
+    pickPeriod('202601')
+    expect(screen.getByLabelText('通路', { exact: false })).toHaveValue('康達盛通')
+
+    // 選另一個期間：通路清空
+    pickPeriod('202602')
+    expect(screen.getByLabelText('通路', { exact: false })).toHaveValue('')
+  })
+
   it('shows upload closed hint for closed month', async () => {
     const user = userEvent.setup()
     listConfigs.mockResolvedValue(mockConfigs)

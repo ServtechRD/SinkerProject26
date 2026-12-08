@@ -196,4 +196,18 @@ class ForecastPeriodControllerIntegrationTest {
         assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM sales_forecast_reopen_window "
                 + "WHERE month = '209904'", Integer.class));
     }
+
+    @Test
+    void options_returnsLabels() throws Exception {
+        mockMvc.perform(post("/api/sales-forecast/period")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(periodJson("IT-選項", "209901", "209902")))
+                .andExpect(status().isCreated());
+
+        mockMvc.perform(get("/api/sales-forecast/period/options")
+                        .header("Authorization", "Bearer " + salesToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[?(@.label=='[檔期] IT-選項（2099/01–2099/02）')].kind").value("PERIOD"));
+    }
 }

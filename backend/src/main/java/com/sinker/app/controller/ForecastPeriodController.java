@@ -4,11 +4,13 @@ import com.sinker.app.dto.forecast.CreatePeriodRequest;
 import com.sinker.app.dto.forecast.EndPeriodReopenRequest;
 import com.sinker.app.dto.forecast.FormDetailResponse;
 import com.sinker.app.dto.forecast.FormLogDTO;
+import com.sinker.app.dto.forecast.PeriodOptionDTO;
 import com.sinker.app.dto.forecast.PeriodResponse;
 import com.sinker.app.dto.forecast.ReopenRequest;
 import com.sinker.app.dto.forecast.UpdatePeriodRequest;
 import com.sinker.app.exception.ResourceNotFoundException;
 import com.sinker.app.security.JwtUserPrincipal;
+import com.sinker.app.service.ForecastPeriodResolver;
 import com.sinker.app.service.ForecastPeriodService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
@@ -27,9 +29,17 @@ import java.util.Map;
 public class ForecastPeriodController {
 
     private final ForecastPeriodService service;
+    private final ForecastPeriodResolver resolver;
 
-    public ForecastPeriodController(ForecastPeriodService service) {
+    public ForecastPeriodController(ForecastPeriodService service, ForecastPeriodResolver resolver) {
+        this.resolver = resolver;
         this.service = service;
+    }
+
+    @GetMapping("/options")
+    @PreAuthorize("hasAnyAuthority('sales_forecast.view', 'sales_forecast.view_own', 'sales_forecast.upload')")
+    public ResponseEntity<List<PeriodOptionDTO>> options() {
+        return ResponseEntity.ok(resolver.options());
     }
 
     @PostMapping

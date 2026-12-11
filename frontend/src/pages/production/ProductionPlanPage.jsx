@@ -134,9 +134,9 @@ export default function ProductionPlanPage() {
       '貨品規格',
       '品名',
       '品號',
-      ...channels.flatMap((ch) => [...monthKeys.map((m) => `${ch} ${m.slice(0, 4)}/${m.slice(4, 6)}`), `${ch} Total`]),
-      ...monthKeys.map((m) => `合計 ${m.slice(0, 4)}/${m.slice(4, 6)}`),
-      '合計 Total',
+      ...channels.flatMap((ch) => monthKeys.map((m) => `${ch} ${m.slice(0, 4)}/${m.slice(4, 6)}`)),
+      ...monthKeys.map((m) => `所有通路合計 ${m.slice(0, 4)}/${m.slice(4, 6)}`),
+      '所有通路合計 Total',
       '原始預估',
       '差異',
       '業務備註',
@@ -147,9 +147,7 @@ export default function ProductionPlanPage() {
       const channelCells = channels.map((_, i) => {
         const cd = chData[i]
         const months = cd?.months ?? cd ?? {}
-        const monthVals = monthKeys.map((k) => num(months[k]))
-        const total = num(cd?.total)
-        return [...monthVals, total]
+        return monthKeys.map((k) => num(months[k]))
       })
       const agg = row.aggregate_months ?? row.aggregateMonths ?? {}
       const aggMonthVals = monthKeys.map((k) => num(agg[k]))
@@ -323,12 +321,12 @@ export default function ProductionPlanPage() {
                     <th rowSpan={2} className="production-form-th-span">品名</th>
                     <th rowSpan={2} className="production-form-th-span">品號</th>
                     {(channels.length ? channels : (data[0]?.channel_data ?? []).map((c) => c.channel)).map((chName) => (
-                      <th key={chName} colSpan={monthKeys.length + 1} className="channel-group numeric-col">
+                      <th key={chName} colSpan={monthKeys.length} className="channel-group group-start">
                         {chName}
                       </th>
                     ))}
-                    <th colSpan={monthKeys.length + 1} className="aggregate-group numeric-col">合計</th>
-                    <th rowSpan={2} className="numeric-col production-form-th-span">原始預估</th>
+                    <th colSpan={monthKeys.length + 1} className="aggregate-group group-start">所有通路合計</th>
+                    <th rowSpan={2} className="numeric-col production-form-th-span group-start">原始預估</th>
                     <th rowSpan={2} className="numeric-col production-form-th-span">差異</th>
                     <th rowSpan={2} className="production-form-th-span">業務備註</th>
                     <th rowSpan={2} className="production-form-th-span">生管備註</th>
@@ -336,16 +334,15 @@ export default function ProductionPlanPage() {
                   <tr>
                     {(channels.length ? channels : (data[0]?.channel_data ?? []).map((c) => c.channel)).map((chName) => (
                       <React.Fragment key={chName}>
-                        {monthKeys.map((m) => (
-                          <th key={m} className="month-col numeric-col">
+                        {monthKeys.map((m, j) => (
+                          <th key={m} className={`month-col numeric-col${j === 0 ? ' group-start' : ''}`}>
                             {m.slice(0, 4)}/{m.slice(4, 6)}
                           </th>
                         ))}
-                        <th className="numeric-col">Total</th>
                       </React.Fragment>
                     ))}
-                    {monthKeys.map((m) => (
-                      <th key={`agg-${m}`} className="month-col numeric-col">
+                    {monthKeys.map((m, j) => (
+                      <th key={`agg-${m}`} className={`month-col numeric-col${j === 0 ? ' group-start' : ''}`}>
                         {m.slice(0, 4)}/{m.slice(4, 6)}
                       </th>
                     ))}
@@ -370,18 +367,17 @@ export default function ProductionPlanPage() {
                           const months = cd.months ?? {}
                           return (
                             <React.Fragment key={i}>
-                              {monthKeys.map((m) => (
-                                <td key={m} className="numeric-col">{num(months[m])}</td>
+                              {monthKeys.map((m, j) => (
+                                <td key={m} className={`numeric-col${j === 0 ? ' group-start' : ''}`}>{num(months[m])}</td>
                               ))}
-                              <td className="numeric-col">{num(cd.total)}</td>
                             </React.Fragment>
                           )
                         })}
-                        {monthKeys.map((m) => (
-                          <td key={m} className="numeric-col">{num(agg[m])}</td>
+                        {monthKeys.map((m, j) => (
+                          <td key={m} className={`numeric-col${j === 0 ? ' group-start' : ''}`}>{num(agg[m])}</td>
                         ))}
                         <td className="numeric-col">{aggTotal}</td>
-                        <td className="numeric-col">{orig}</td>
+                        <td className="numeric-col group-start">{orig}</td>
                         <td className={`numeric-col ${diff > 0 ? 'diff-positive' : diff < 0 ? 'diff-negative' : ''}`}>
                           {diff > 0 ? '+' : ''}{diff}
                         </td>

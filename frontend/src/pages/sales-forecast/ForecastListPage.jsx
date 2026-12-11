@@ -666,8 +666,8 @@ export default function ForecastListPage() {
                                 <th className="align-right">原小計</th>
                                 <th className="align-right">更改後小計</th>
                                 <th className="align-right">差異</th>
-                                <th>業務備註（自動帶入）</th>
-                                <th>生管備註（修改原因）</th>
+                                <th>業務備註</th>
+                                <th>生管備註</th>
                               </tr>
                             </thead>
                             <tbody>
@@ -789,13 +789,13 @@ export default function ForecastListPage() {
           <ConfirmDialog
             open={saveConfirmOpen}
             title="確認儲存"
-            message="是否確認修改？可填寫生管備註（修改原因），選填。"
+            message="是否確認修改？可填寫生管備註，選填。"
             onConfirm={handleSaveConfirm}
             onCancel={() => setSaveConfirmOpen(false)}
             confirmText="是"
             confirmButtonClass="btn--primary"
           >
-            <label htmlFor="saveChangeReason">生管備註（修改原因）</label>
+            <label htmlFor="saveChangeReason">生管備註</label>
             <textarea
               id="saveChangeReason"
               className="form-input"

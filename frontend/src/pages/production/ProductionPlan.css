@@ -288,9 +288,14 @@
   background-color: #e3f2fd;
 }
 
+/* 置中需高於 .production-grid th 的 text-align: left；底色沿用 th 原色 */
+.production-grid th.channel-group,
+.production-grid th.aggregate-group {
+  text-align: center;
+}
+
 .channel-group,
 .aggregate-group {
-  text-align: center;
   background-color: #e8eaf6;
 }
 
@@ -402,4 +407,9 @@
     align-items: flex-start;
     gap: 1rem;
   }
+}
+
+/* 每個通路區塊左側分隔線 */
+.production-grid .group-start {
+  border-left: 1px solid #9e9e9e;
 }

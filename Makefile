@@ -18,7 +18,7 @@ dev-build-frontend:
 
 
 dev-down:
-	docker compose down -v
+	docker compose down -v 
 
 # Testing
 test-compose:

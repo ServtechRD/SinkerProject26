@@ -177,7 +177,7 @@ describe('ProductionPlanPage', () => {
     expect(screen.getAllByText('生管備註').length).toBeGreaterThan(0)
     // 原「備註」不再是獨立表頭
     expect(screen.queryByText('備註')).not.toBeInTheDocument()
-    expect(screen.getByText('合計')).toBeInTheDocument()
+    expect(screen.getByText('所有通路合計')).toBeInTheDocument()
   })
 
   describe('業務備註', () => {

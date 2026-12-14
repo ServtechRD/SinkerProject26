@@ -423,7 +423,7 @@ describe('ForecastListPage', () => {
       await openSummary()
       await userEvent.click(screen.getByRole('button', { name: '編輯' }))
       await userEvent.click(screen.getByRole('button', { name: '儲存' }))
-      expect(screen.getByLabelText(/生管備註（修改原因）/)).toBeInTheDocument()
+      expect(screen.getByLabelText(/本版修改原因/)).toBeInTheDocument()
       expect(screen.getByRole('button', { name: '是' })).toBeEnabled()
       await userEvent.click(screen.getByRole('button', { name: '是' }))
       await waitFor(() => expect(saveFormSummaryVersion).toHaveBeenCalled())

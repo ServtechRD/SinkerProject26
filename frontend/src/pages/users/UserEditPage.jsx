@@ -10,12 +10,6 @@ export default function UserEditPage() {
   const navigate = useNavigate()
   const toast = useToast()
   const [channelList, setChannelList] = useState([])
-  useEffect(() => {
-    getChannels()
-      .then(setChannelList)
-      .catch((err) => toast.error(err.response?.data?.message || '無法載入通路清單'))
-  }, []) // eslint-disable-line react-hooks/exhaustive-deps
-
   const [roles, setRoles] = useState([])
   const [form, setForm] = useState({
     username: '', email: '', password: '', fullName: '',
@@ -26,10 +20,23 @@ export default function UserEditPage() {
   const [loading, setLoading] = useState(true)
   const [submitting, setSubmitting] = useState(false)
 
+  // 業務角色的通路：沿用既有通路，為空時預設全選；非業務角色一律清空
+  function channelsForRole(role, current, allChannels) {
+    if (role?.code !== 'sales') return []
+    return current && current.length > 0 ? current : [...allChannels]
+  }
+
+  // 使用者、角色、通路清單全部到齊後一次決定表單內容，避免各自非同步回來時互相覆蓋通路
   useEffect(() => {
-    Promise.all([getUserById(id), listRoles()])
-      .then(([user, roleList]) => {
+    const channelsPromise = getChannels().catch((err) => {
+      toast.error(err.response?.data?.message || '無法載入通路清單')
+      return []
+    })
+    Promise.all([getUserById(id), listRoles(), channelsPromise])
+      .then(([user, roleList, allChannels]) => {
         setRoles(roleList)
+        setChannelList(allChannels)
+        const role = roleList.find((r) => String(r.id) === String(user.role?.id))
         setForm({
           username: user.username || '',
           email: user.email || '',
@@ -38,33 +45,26 @@ export default function UserEditPage() {
           roleId: user.role?.id ? String(user.role.id) : '',
           department: user.department || '',
           phone: user.phone || '',
-          channels: user.channels || [],
+          channels: channelsForRole(role, user.channels, allChannels),
         })
       })
       .catch(() => {
         setApiError('無法載入使用者資料')
       })
       .finally(() => setLoading(false))
-  }, [id])
+  }, [id]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const selectedRole = roles.find((r) => String(r.id) === String(form.roleId))
   const isSales = selectedRole?.code === 'sales'
 
-  // sales 角色預設勾選所有通路（當後端回傳 channels 為空時）
-  useEffect(() => {
-    setForm((prev) => {
-      if (isSales) {
-        if (channelList.length === 0) return prev
-        if (prev.channels && prev.channels.length > 0) return prev
-        return { ...prev, channels: [...channelList] }
-      }
-      return { ...prev, channels: [] }
-    })
-  }, [isSales, channelList])
-
   function handleChange(e) {
     const { name, value } = e.target
-    setForm((prev) => ({ ...prev, [name]: value }))
+    if (name === 'roleId') {
+      const role = roles.find((r) => String(r.id) === String(value))
+      setForm((prev) => ({ ...prev, roleId: value, channels: channelsForRole(role, prev.channels, channelList) }))
+    } else {
+      setForm((prev) => ({ ...prev, [name]: value }))
+    }
     setErrors((prev) => ({ ...prev, [name]: '' }))
   }
 

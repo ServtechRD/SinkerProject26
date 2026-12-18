@@ -30,8 +30,13 @@ export default function UserListPage() {
   const [disableTarget, setDisableTarget] = useState(null)
 
   const debounceRef = useRef(null)
+  const requestSeqRef = useRef(0)
 
   const fetchUsers = useCallback(async (params) => {
+    // 任何查詢都取消尚未送出的關鍵字查詢，避免它稍後帶著舊篩選條件送出
+    if (debounceRef.current) clearTimeout(debounceRef.current)
+    // 只採用最後一次查詢的結果，避免較早送出、較晚回來的回應蓋掉新結果
+    const seq = ++requestSeqRef.current
     setLoading(true)
     setError('')
     try {
@@ -44,14 +49,15 @@ export default function UserListPage() {
         sortBy: params.sortBy ?? sortBy,
         sortOrder: params.sortOrder ?? sortOrder,
       })
+      if (seq !== requestSeqRef.current) return
       setUsers(data.users)
       setTotalElements(data.totalElements)
       setTotalPages(data.totalPages)
       setCurrentPage(data.currentPage)
     } catch {
-      setError('無法載入使用者列表')
+      if (seq === requestSeqRef.current) setError('無法載入使用者列表')
     } finally {
-      setLoading(false)
+      if (seq === requestSeqRef.current) setLoading(false)
     }
   }, [currentPage, keyword, roleId, isActive, sortBy, sortOrder])
 

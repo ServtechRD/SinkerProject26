@@ -225,8 +225,11 @@ public class ProductionFormService {
                 BigDecimal diff = prevSum.subtract(currSum).setScale(2, RoundingMode.HALF_UP);
                 originalForecastSum.merge(key, prevSum, BigDecimal::add);
                 differenceSum.merge(key, diff, BigDecimal::add);
-                if (!remarksFirst.containsKey(key))
-                    remarksFirst.put(key, fs.getVersionRemark() != null ? fs.getVersionRemark() : "");
+                // 生管備註與銷售預估量表單一致：取該月最後版本此品號的「生管備註（修改原因）」，跨月依月份以「；」串接
+                String planner = r.getPlannerRemark();
+                if (planner != null && !planner.isBlank()) {
+                    remarksFirst.merge(key, planner.trim(), (a, b) -> a + "；" + b);
+                }
             }
         }
 

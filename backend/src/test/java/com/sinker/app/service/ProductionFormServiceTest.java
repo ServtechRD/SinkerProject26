@@ -226,7 +226,7 @@ class ProductionFormServiceTest {
         assertEquals(new BigDecimal("12"), row.getAggregateTotal()); // 5 + 7
         assertEquals(new BigDecimal("9"), row.getOriginalForecast()); // 3 + 6
         assertEquals(new BigDecimal("-3.00"), row.getDifference()); // (3-5)+(6-7)
-        assertEquals("remark-601", row.getRemarks()); // first remark kept
+        assertEquals("remark-601；remark-602", row.getRemarks()); // 逐列生管備註，跨月串接
     }
 
     @Test
@@ -315,10 +315,12 @@ class ProductionFormServiceTest {
         row.setProductName("N");
         row.setProductCode(productCode);
         row.setChannelCells(List.of(cell));
+        row.setPlannerRemark(remark);
 
         FormSummaryResponse resp = new FormSummaryResponse();
         resp.setRows(List.of(row));
-        resp.setVersionRemark(remark);
+        // 整版修改原因不應出現在預估總表的生管備註
+        resp.setVersionRemark("version-level");
         return resp;
     }
 }

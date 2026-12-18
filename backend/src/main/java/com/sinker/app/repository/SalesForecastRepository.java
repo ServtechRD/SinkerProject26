@@ -66,8 +66,37 @@ public interface SalesForecastRepository extends JpaRepository<SalesForecast, In
     @Query("SELECT sf FROM SalesForecast sf WHERE sf.month = :month AND sf.version = :version")
     List<SalesForecast> findByMonthAndVersion(@Param("month") String month, @Param("version") String version);
 
-    @Query("SELECT DISTINCT sf.version FROM SalesForecast sf WHERE sf.month = :month ORDER BY sf.version DESC")
-    List<String> findDistinctVersionsByMonth(@Param("month") String month);
+    @Query("SELECT DISTINCT sf.version FROM SalesForecast sf WHERE sf.month = :month")
+    List<String> findDistinctVersionsByMonthUnordered(@Param("month") String month);
+
+    /**
+     * 某月全部版本，新到舊：生管版本 form_vN 在前並依 N 數值遞減（字串排序會讓 form_v10 排在 form_v9 之後），
+     * 業務版本（時間戳記）在後並依字串遞減。
+     */
+    default List<String> findDistinctVersionsByMonth(String month) {
+        List<String> versions = new java.util.ArrayList<>(findDistinctVersionsByMonthUnordered(month));
+        versions.sort(VERSION_NEWEST_FIRST);
+        return versions;
+    }
+
+    java.util.Comparator<String> VERSION_NEWEST_FIRST = (a, b) -> {
+        Integer na = formVersionNo(a);
+        Integer nb = formVersionNo(b);
+        if (na != null && nb != null) return Integer.compare(nb, na);
+        if (na != null) return -1;
+        if (nb != null) return 1;
+        return b.compareTo(a);
+    };
+
+    /** form_vN 的 N；非生管版本回 null */
+    static Integer formVersionNo(String version) {
+        if (version == null || !version.startsWith("form_v")) return null;
+        try {
+            return Integer.parseInt(version.substring("form_v".length()));
+        } catch (NumberFormatException e) {
+            return null;
+        }
+    }
 
     @Query("SELECT sf FROM SalesForecast sf WHERE sf.month = :month AND sf.formVersionNo = :formVersionNo " +
            "ORDER BY sf.channel ASC, sf.category ASC, sf.spec ASC, sf.productCode ASC")

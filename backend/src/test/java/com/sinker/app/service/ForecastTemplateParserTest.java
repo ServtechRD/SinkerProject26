@@ -137,6 +137,16 @@ class ForecastTemplateParserTest {
     }
 
     @Test
+    void parse_remarkOver200_rejectedWithRowNumber() throws Exception {
+        var ok = xlsx(List.of(HEADER_4, row("A1", "品A", "1", "備".repeat(200))));
+        assertEquals("備".repeat(200), parser.parse(ok, FOUR).get(0).values().get(0).remark());
+
+        var file = xlsx(List.of(HEADER_4, row("A1", "品A", "1", "", "1", "備".repeat(201))));
+        ExcelParseException ex = assertThrows(ExcelParseException.class, () -> parser.parse(file, FOUR));
+        assertEquals("第 2 列 2026/12 備註超過 200 字", ex.getMessage());
+    }
+
+    @Test
     void parse_nonNumeric_rejected() throws Exception {
         var file = xlsx(List.of(HEADER_4, row("A1", "品A", "abc")));
         ExcelParseException ex = assertThrows(ExcelParseException.class, () -> parser.parse(file, FOUR));

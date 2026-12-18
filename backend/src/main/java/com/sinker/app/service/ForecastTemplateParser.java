@@ -34,6 +34,7 @@ public class ForecastTemplateParser {
 
     private static final int COLS = 11;
     private static final int GROUPS = 4;
+    private static final int MAX_REMARK = 200;
     private static final String NEW_TEMPLATE_MSG = "請使用新版範本（可從「下載上傳範本」取得）";
 
     public List<TemplateRow> parse(MultipartFile file, List<String> months) {
@@ -71,8 +72,13 @@ public class ForecastTemplateParser {
             List<MonthValue> values = new ArrayList<>();
             for (int g = 0; g < months.size(); g++) {
                 String month = months.get(g);
+                String remark = cells[3 + 2 * g];
+                // 與手動新增／編輯 API 的 @Size(max = 200) 一致
+                if (remark.length() > MAX_REMARK) {
+                    throw new ExcelParseException("第 " + rowNumber + " 列 " + slash(month) + " 備註超過 " + MAX_REMARK + " 字");
+                }
                 values.add(new MonthValue(month,
-                        parseQuantity(cells[2 + 2 * g], rowNumber, month), cells[3 + 2 * g]));
+                        parseQuantity(cells[2 + 2 * g], rowNumber, month), remark));
             }
             result.add(new TemplateRow(rowNumber, code, cells[1], values));
         }

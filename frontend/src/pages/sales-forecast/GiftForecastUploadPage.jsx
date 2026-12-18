@@ -25,6 +25,7 @@ import PeriodSelect from '../../components/forecast/PeriodSelect'
 import AddItemDialog from '../../components/forecast/AddItemDialog'
 import PeriodForecastGrid from '../../components/forecast/PeriodForecastGrid'
 import PeriodItemDialog from '../../components/forecast/PeriodItemDialog'
+import EditItemDialog from '../../components/forecast/EditItemDialog'
 import '../../components/ConfirmDialog.css'
 import './ForecastUpload.css'
 import './ForecastList.css'
@@ -111,15 +112,11 @@ export default function GiftForecastUploadPage() {
   const [downloadingTemplate, setDownloadingTemplate] = useState(false)
 
   // Block 3: 編輯/新增/分頁
-  const [editingId, setEditingId] = useState(null)
-  const [editingValue, setEditingValue] = useState('')
-  const [editRemark, setEditRemark] = useState('')
-  const [savingEdit, setSavingEdit] = useState(false)
+  const [editItem, setEditItem] = useState(null)
   const [resultPage, setResultPage] = useState(1)
   const [resultPageSize, setResultPageSize] = useState(10)
   const [showAddDialog, setShowAddDialog] = useState(false)
   const [lastAddedIds, setLastAddedIds] = useState(new Set())
-  const editInputRef = useRef(null)
 
   // UpdateAfterClosed: 編輯版次模式
   const [editingNewVersion, setEditingNewVersion] = useState(false)
@@ -418,42 +415,15 @@ export default function GiftForecastUploadPage() {
 
   const startEditing = (item) => {
     if (!canEditResult) return
-    setEditingId(item.id)
-    setEditingValue(String(item.quantity))
-    setEditRemark(item.remark ?? '')
-    setTimeout(() => editInputRef.current?.focus(), 0)
+    setEditItem(item)
   }
 
-  const cancelEditing = () => {
-    setEditingId(null)
-    setEditingValue('')
-    setEditRemark('')
-  }
-
-  const saveEdit = async (id) => {
-    const numValue = Number(editingValue)
-    if (isNaN(numValue) || numValue < 0) {
-      toast.error('箱數小計不可為負數')
-      return
-    }
-    setSavingEdit(true)
-    try {
-      await updateGiftForecastItem(id, { quantity: numValue, remark: editRemark })
-      toast.success('已儲存')
-      await fetchResultList()
-      cancelEditing()
-    } catch (err) {
-      toast.error(err.response?.data?.message || err.response?.data?.error || '儲存失敗，請重試')
-    } finally {
-      setSavingEdit(false)
-    }
-  }
-
-  const handleEditKeyDown = (e, id) => {
-    if (e.key === 'Enter') {
-      e.preventDefault()
-      saveEdit(id)
-    } else if (e.key === 'Escape') cancelEditing()
+  // 失敗時丟錯，由 EditItemDialog 在視窗內顯示
+  const saveEdit = async (quantity, remark) => {
+    await updateGiftForecastItem(editItem.id, { quantity, remark })
+    toast.success('已儲存')
+    setEditItem(null)
+    await fetchResultList()
   }
 
   const handleAddSuccess = async (createdItem) => {
@@ -801,7 +771,6 @@ export default function GiftForecastUploadPage() {
                             </thead>
                             <tbody>
                               {pageData.map((item) => {
-                                const isEditing = editingId === item.id
                                 const isNewRow = lastAddedIds.has(item.id)
                                 const isQuantityZero = item.quantity === 0 || item.quantity === '0'
                                 return (
@@ -812,75 +781,26 @@ export default function GiftForecastUploadPage() {
                                     <td>{(item.product_name ?? item.productName) || '-'}</td>
                                     <td>{(item.warehouse_location ?? item.warehouseLocation) || '-'}</td>
                                     <td className={`align-right${isQuantityZero ? ' quantity-cell--zero' : ''}`}>
-                                      {isEditing ? (
-                                        <input
-                                          ref={editInputRef}
-                                          type="number"
-                                          className="quantity-input"
-                                          value={editingValue}
-                                          onChange={(e) => setEditingValue(e.target.value)}
-                                          onKeyDown={(e) => handleEditKeyDown(e, item.id)}
-                                          min="0"
-                                          disabled={savingEdit}
-                                        />
-                                      ) : (
-                                        <span
-                                          className={canEditResult ? 'quantity-editable' : ''}
-                                          onClick={() => startEditing(item)}
-                                          role={canEditResult ? 'button' : undefined}
-                                          tabIndex={canEditResult ? 0 : undefined}
-                                        >
-                                          {item.quantity}
-                                        </span>
-                                      )}
+                                      <span
+                                        className={canEditResult ? 'quantity-editable' : ''}
+                                        onClick={() => startEditing(item)}
+                                        role={canEditResult ? 'button' : undefined}
+                                        tabIndex={canEditResult ? 0 : undefined}
+                                      >
+                                        {item.quantity}
+                                      </span>
                                     </td>
                                     {showPlanner && <PlannerQtyCell item={item} planner={editStatus.plannerQuantities} />}
-                                    <td>
-                                      {isEditing ? (
-                                        <input
-                                          type="text"
-                                          className="form-input"
-                                          maxLength={200}
-                                          aria-label="備註"
-                                          value={editRemark}
-                                          onChange={(e) => setEditRemark(e.target.value)}
-                                          onKeyDown={(e) => handleEditKeyDown(e, item.id)}
-                                          disabled={savingEdit}
-                                        />
-                                      ) : (
-                                        item.remark || '-'
-                                      )}
-                                    </td>
+                                    <td>{item.remark || '-'}</td>
                                     {canEditResult && (
                                       <td className="actions-cell">
-                                        {isEditing ? (
-                                          <span className="upload-result-edit-actions">
-                                            <button
-                                              type="button"
-                                              className="btn btn--small btn--primary"
-                                              onClick={() => saveEdit(item.id)}
-                                              disabled={savingEdit}
-                                            >
-                                              {savingEdit ? '儲存中...' : '儲存'}
-                                            </button>
-                                            <button
-                                              type="button"
-                                              className="btn btn--small btn--outline"
-                                              onClick={cancelEditing}
-                                              disabled={savingEdit}
-                                            >
-                                              取消
-                                            </button>
-                                          </span>
-                                        ) : (
-                                          <button
-                                            type="button"
-                                            className="btn btn--small btn--outline"
-                                            onClick={() => startEditing(item)}
-                                          >
-                                            編輯
-                                          </button>
-                                        )}
+                                        <button
+                                          type="button"
+                                          className="btn btn--small btn--outline"
+                                          onClick={() => startEditing(item)}
+                                        >
+                                          編輯
+                                        </button>
                                       </td>
                                     )}
                                   </tr>
@@ -940,6 +860,8 @@ export default function GiftForecastUploadPage() {
             )}
           </section>
           </>)}
+
+          <EditItemDialog item={editItem} onClose={() => setEditItem(null)} onSave={saveEdit} />
 
           <AddItemDialog
             open={showAddDialog}

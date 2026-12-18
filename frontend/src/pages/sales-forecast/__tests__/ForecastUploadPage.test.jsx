@@ -909,7 +909,7 @@ describe('ForecastUploadPage', () => {
     })
   })
 
-  it('編輯列的備註格為輸入框並帶入原備註，儲存時一併送出', async () => {
+  it('編輯視窗帶入品號與原備註，儲存時一併送出', async () => {
     const user = userEvent.setup()
     listConfigs.mockResolvedValue(mockConfigs)
     getForecastVersions.mockResolvedValue(['v1'])
@@ -926,8 +926,12 @@ describe('ForecastUploadPage', () => {
     await waitFor(() => expect(screen.getByText('R1')).toBeInTheDocument())
     await user.click(screen.getByRole('button', { name: '編輯' }))
 
-    const remarkInput = screen.getByRole('textbox', { name: '備註' })
+    const dialog = screen.getByRole('dialog', { name: '編輯項目' })
+    expect(within(dialog).getByLabelText('品號')).toHaveValue('R1')
+    const remarkInput = within(dialog).getByRole('textbox', { name: /備註/ })
     expect(remarkInput).toHaveValue('舊備註')
+    expect(remarkInput).toHaveAttribute('maxLength', '200')
+    expect(within(dialog).getByText('3 / 200')).toBeInTheDocument()
     await user.clear(remarkInput)
     await user.type(remarkInput, '新備註')
     const qty = screen.getByRole('spinbutton')
@@ -1041,31 +1045,6 @@ describe('ForecastUploadPage', () => {
 
     await waitFor(() => {
       expect(updateForecastItem).toHaveBeenCalledWith(88, { quantity: 11, remark: '' })
-    })
-  })
-
-  it('cancels inline edit on Escape', async () => {
-    const user = userEvent.setup()
-    listConfigs.mockResolvedValue(mockConfigs)
-    getForecastVersions.mockResolvedValue(['v1'])
-    getForecastList.mockResolvedValue([
-      { id: 99, productCode: 'E6', quantity: 2, category: '', spec: '', productName: '', warehouseLocation: '' },
-    ])
-    renderPage({
-      permissions: ['sales_forecast.upload', 'sales_forecast.edit'],
-      channels: ['康達盛通'],
-    })
-
-    await selectMonthChannelAndQuery(user)
-
-    await waitFor(() => expect(screen.getByText('E6')).toBeInTheDocument())
-    await user.click(screen.getByRole('button', { name: '編輯' }))
-    const input = await screen.findByRole('spinbutton')
-    await user.click(input)
-    await user.keyboard('{Escape}')
-
-    await waitFor(() => {
-      expect(screen.queryByRole('spinbutton')).not.toBeInTheDocument()
     })
   })
 

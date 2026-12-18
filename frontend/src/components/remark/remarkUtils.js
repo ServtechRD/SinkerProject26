@@ -1,6 +1,7 @@
-/** 備註來源標示，如 [全聯/12月]；month 為 YYYYMM */
+/** 備註來源標示，如 [全聯/2026年12月]、禮品上傳為 [全聯/2026年12月/禮品]；month 為 YYYYMM */
 export function remarkLabel(r) {
-  return `[${r.channel}/${Number(String(r.month ?? '').slice(4))}月]`
+  const m = String(r.month ?? '')
+  return `[${r.channel}/${m.slice(0, 4)}年${Number(m.slice(4))}月${r.gift ? '/禮品' : ''}]`
 }
 
 /** 備註填寫人與日期，如「王小明 12/08」；at 為 ISO 字串 */

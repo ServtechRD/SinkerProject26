@@ -36,7 +36,7 @@ public class BusinessRemarkService {
         this.channelProperties = channelProperties;
     }
 
-    private record Raw(String productCode, String channel, String text, Long by, LocalDateTime at) {
+    private record Raw(String productCode, String channel, String text, Long by, LocalDateTime at, boolean gift) {
     }
 
     /** 回傳 品號 → 該品號的業務備註（只含有備註的品號） */
@@ -48,11 +48,11 @@ public class BusinessRemarkService {
             if (!versions.isEmpty()) {
                 for (SalesForecast r : forecastRepository
                         .findByMonthAndChannelAndVersionOrderByCategoryAscSpecAscProductCodeAsc(month, channel, versions.get(0))) {
-                    add(raws, r.getProductCode(), channel, r.getRemark(), r.getRemarkBy(), r.getRemarkAt());
+                    add(raws, r.getProductCode(), channel, r.getRemark(), r.getRemarkBy(), r.getRemarkAt(), false);
                 }
             }
             for (GiftSalesForecast g : giftRepository.findLatestByMonthAndChannel(month, channel)) {
-                add(raws, g.getProductCode(), channel, g.getRemark(), g.getRemarkBy(), g.getRemarkAt());
+                add(raws, g.getProductCode(), channel, g.getRemark(), g.getRemarkBy(), g.getRemarkAt(), true);
             }
         }
         Map<Long, String> names = names(raws);
@@ -60,14 +60,14 @@ public class BusinessRemarkService {
         for (Raw r : raws) {
             String author = r.by() == null ? "-" : names.getOrDefault(r.by(), "-");
             result.computeIfAbsent(r.productCode(), k -> new ArrayList<>())
-                    .add(new ChannelRemarkDTO(r.channel(), month, r.text(), author, r.at()));
+                    .add(new ChannelRemarkDTO(r.channel(), month, r.text(), author, r.at(), r.gift()));
         }
         return result;
     }
 
-    private static void add(List<Raw> raws, String productCode, String channel, String remark, Long by, LocalDateTime at) {
+    private static void add(List<Raw> raws, String productCode, String channel, String remark, Long by, LocalDateTime at, boolean gift) {
         if (productCode == null || remark == null || remark.isBlank()) return;
-        raws.add(new Raw(productCode, channel, remark.trim(), by, at));
+        raws.add(new Raw(productCode, channel, remark.trim(), by, at, gift));
     }
 
     private Map<Long, String> names(List<Raw> raws) {

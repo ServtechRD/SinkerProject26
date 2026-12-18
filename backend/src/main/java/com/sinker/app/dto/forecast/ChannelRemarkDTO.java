@@ -5,7 +5,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import java.time.LocalDateTime;
 
 /**
- * 單一通路的列備註：標示來源通路與月份（YYYYMM），供彙總表顯示 [通路/M月] 備註。
+ * 單一通路的列備註：標示來源通路與月份（YYYYMM），供彙總表顯示 [通路/YYYY年M月(/禮品)] 備註。
  * author／at 為業務備註的填寫人姓名與時間。
  */
 public class ChannelRemarkDTO {
@@ -20,6 +20,9 @@ public class ChannelRemarkDTO {
     private String author;
     @JsonProperty("at")
     private LocalDateTime at;
+    // 是否來自禮品銷售預測上傳
+    @JsonProperty("gift")
+    private boolean gift;
 
     public ChannelRemarkDTO() {}
 
@@ -27,6 +30,11 @@ public class ChannelRemarkDTO {
         this(channel, month, text);
         this.author = author;
         this.at = at;
+    }
+
+    public ChannelRemarkDTO(String channel, String month, String text, String author, LocalDateTime at, boolean gift) {
+        this(channel, month, text, author, at);
+        this.gift = gift;
     }
 
     public ChannelRemarkDTO(String channel, String month, String text) {
@@ -49,4 +57,7 @@ public class ChannelRemarkDTO {
 
     public LocalDateTime getAt() { return at; }
     public void setAt(LocalDateTime at) { this.at = at; }
+
+    public boolean isGift() { return gift; }
+    public void setGift(boolean gift) { this.gift = gift; }
 }

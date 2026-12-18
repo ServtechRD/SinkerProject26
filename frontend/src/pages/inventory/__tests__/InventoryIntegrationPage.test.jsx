@@ -164,7 +164,7 @@ describe('InventoryIntegrationPage', () => {
       expect(screen.getByText('P001')).toBeInTheDocument()
     })
     expect(screen.getByText('業務備註')).toBeInTheDocument()
-    expect(screen.getByText('[全聯/12月]')).toBeInTheDocument()
+    expect(screen.getByText('[全聯/2026年12月]')).toBeInTheDocument()
   })
 
   it('should show loading state during query', async () => {

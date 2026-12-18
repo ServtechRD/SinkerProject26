@@ -84,6 +84,7 @@ class BusinessRemarkServiceTest {
         assertEquals("lin", p1.get(0).getAuthor());
         assertEquals("王小明", p1.get(1).getAuthor());
         assertEquals(M, p1.get(1).getMonth());
+        assertEquals(List.of(false, false, true), p1.stream().map(ChannelRemarkDTO::isGift).toList());
         assertEquals(LocalDateTime.of(2026, 12, 8, 17, 40), p1.get(1).getAt());
     }
 

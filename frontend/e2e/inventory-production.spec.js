@@ -76,6 +76,12 @@ test.describe('庫存銷量預估量整合表單', () => {
     await page.getByRole('button', { name: '版本編輯' }).click()
     await rowOf(page, PRODUCTS.A).getByPlaceholder('修改後小計').fill('88.5')
     await rowOf(page, PRODUCTS.B).getByPlaceholder('修改後小計').fill('70')
+    // 記下來源版本（查詢剛產生的最新版本）與其資料，儲存後必須維持不變
+    const [sourceVersion] = await api.get('/api/inventory-integration/versions', { params: { month: '2033-01' } })
+    const subtotalsOf = async (version) =>
+      (await api.get('/api/inventory-integration', { params: { version } }))
+        .map((r) => [r.productCode ?? r.product_code, r.modifiedSubtotal ?? r.modified_subtotal ?? null])
+    const sourceBefore = await subtotalsOf(sourceVersion)
     // 版本字串只到秒：確保「查詢產生的版本」與「儲存複製的新版本」不同秒
     await sleepForVersion()
     await page.getByRole('button', { name: '儲存版本' }).click()
@@ -98,6 +104,10 @@ test.describe('庫存銷量預估量整合表單', () => {
     expect(Number(sub[PRODUCTS.A.code])).toBe(88.5)
     expect(Number(sub[PRODUCTS.B.code])).toBe(70)
     expect(sub[PRODUCTS.C.code]).toBeNull()
+
+    // 修改值只寫進新版本，來源版本不可被改動
+    expect(newVersion).not.toBe(sourceVersion)
+    expect(await subtotalsOf(sourceVersion)).toEqual(sourceBefore)
   })
 
   test('版本編輯：格式錯誤的修改後小計被擋下，取消後不儲存', async ({ page }) => {

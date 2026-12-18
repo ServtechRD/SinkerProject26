@@ -18,6 +18,7 @@ import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.*;
 
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
@@ -66,13 +67,16 @@ public class InventoryIntegrationController {
     @PreAuthorize("hasAuthority('inventory.edit')")
     public ResponseEntity<Map<String, String>> copyVersion(
             @RequestParam String version,
+            // 選填：{ 來源列 id: 修改後小計 }，只套用到新版本
+            @RequestBody(required = false) Map<Integer, BigDecimal> modifiedSubtotals,
             @AuthenticationPrincipal JwtUserPrincipal principal) {
         log.info("POST /api/inventory-integration/copy-version - user={}, version={}",
                 principal.getUserId(), version);
         if (version == null || version.isEmpty()) {
             throw new IllegalArgumentException("version parameter is required");
         }
-        String newVersion = inventoryIntegrationService.copyVersion(version);
+        String newVersion = inventoryIntegrationService.copyVersion(version,
+                modifiedSubtotals != null ? modifiedSubtotals : Map.of());
         return ResponseEntity.ok(Map.of("version", newVersion));
     }
 

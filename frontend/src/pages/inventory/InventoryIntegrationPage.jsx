@@ -3,7 +3,6 @@ import {
   getInventoryIntegration,
   getInventoryVersions,
   copyInventoryVersion,
-  updateModifiedSubtotal,
 } from '../../api/inventory'
 import { useAuth } from '../../contexts/AuthContext'
 import { useToast } from '../../components/Toast'
@@ -202,10 +201,9 @@ export default function InventoryIntegrationPage() {
     setSaving(true)
     setCopyingVersion(true)
     try {
-      for (const { rowId, newVal } of updates) {
-        await updateModifiedSubtotal(rowId, newVal)
-      }
-      const res = await copyInventoryVersion(currentVersion)
+      // 修改值只寫進新版本，來源版本保持不變
+      const overrides = Object.fromEntries(updates.map(({ rowId, newVal }) => [rowId, newVal]))
+      const res = await copyInventoryVersion(currentVersion, overrides)
       const newVer = res?.version
       toast.success('已建立新版次：' + newVer)
       setSelectedVersion(newVer)

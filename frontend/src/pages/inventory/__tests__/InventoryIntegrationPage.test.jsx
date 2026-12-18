@@ -453,11 +453,13 @@ describe('InventoryIntegrationPage', () => {
     await user.click(screen.getByRole('button', { name: '儲存版本' }))
 
     await waitFor(() => {
-      expect(inventoryApi.updateModifiedSubtotal).toHaveBeenCalledWith(1, 350)
+      expect(inventoryApi.copyInventoryVersion).toHaveBeenCalledWith(expect.any(String), { 1: 350 })
     })
     await waitFor(() => {
-      expect(inventoryApi.copyInventoryVersion).toHaveBeenCalledWith('v20260115120000')
+      expect(inventoryApi.copyInventoryVersion).toHaveBeenCalledWith('v20260115120000', { 1: 350 })
     })
+    // 不可再逐列改寫來源版本
+    expect(inventoryApi.updateModifiedSubtotal).not.toHaveBeenCalled()
     expect(screen.getByText(/已建立新版次/)).toBeInTheDocument()
   })
 
@@ -596,7 +598,7 @@ describe('InventoryIntegrationPage', () => {
     await user.click(screen.getByRole('button', { name: '儲存版本' }))
 
     await waitFor(() => {
-      expect(inventoryApi.updateModifiedSubtotal).toHaveBeenCalledWith(1, 350)
+      expect(inventoryApi.copyInventoryVersion).toHaveBeenCalledWith(expect.any(String), { 1: 350 })
     })
     await waitFor(() => {
       expect(inventoryApi.copyInventoryVersion).toHaveBeenCalled()
@@ -606,7 +608,7 @@ describe('InventoryIntegrationPage', () => {
   it('should handle 403 error when 儲存版本', async () => {
     const user = userEvent.setup()
     inventoryApi.getInventoryIntegration.mockResolvedValue(mockData)
-    inventoryApi.updateModifiedSubtotal.mockRejectedValue({
+    inventoryApi.copyInventoryVersion.mockRejectedValue({
       response: { status: 403, data: { message: '權限不足' } }
     })
 
@@ -627,7 +629,7 @@ describe('InventoryIntegrationPage', () => {
     await user.click(screen.getByRole('button', { name: '儲存版本' }))
 
     await waitFor(() => {
-      expect(inventoryApi.updateModifiedSubtotal).toHaveBeenCalled()
+      expect(inventoryApi.copyInventoryVersion).toHaveBeenCalled()
     })
     await waitFor(() => {
       expect(screen.getByText(/儲存版本失敗|權限不足/)).toBeInTheDocument()
@@ -679,7 +681,7 @@ describe('InventoryIntegrationPage', () => {
     await user.click(screen.getByRole('button', { name: '儲存版本' }))
 
     await waitFor(() => {
-      expect(inventoryApi.copyInventoryVersion).toHaveBeenCalledWith('v20260115120000')
+      expect(inventoryApi.copyInventoryVersion).toHaveBeenCalledWith('v20260115120000', {})
     })
     expect(inventoryApi.updateModifiedSubtotal).not.toHaveBeenCalled()
   })
@@ -914,7 +916,7 @@ describe('InventoryIntegrationPage', () => {
     await user.click(screen.getByRole('button', { name: '儲存版本' }))
 
     await waitFor(() => {
-      expect(inventoryApi.updateModifiedSubtotal).toHaveBeenCalledWith(1, null)
+      expect(inventoryApi.copyInventoryVersion).toHaveBeenCalledWith(expect.any(String), { 1: null })
     })
     await waitFor(() => {
       expect(inventoryApi.copyInventoryVersion).toHaveBeenCalled()
@@ -944,7 +946,7 @@ describe('InventoryIntegrationPage', () => {
     await user.click(screen.getByRole('button', { name: '儲存版本' }))
 
     await waitFor(() => {
-      expect(inventoryApi.updateModifiedSubtotal).toHaveBeenCalledWith(1, -50.25)
+      expect(inventoryApi.copyInventoryVersion).toHaveBeenCalledWith(expect.any(String), { 1: -50.25 })
     })
     await waitFor(() => {
       expect(inventoryApi.copyInventoryVersion).toHaveBeenCalled()

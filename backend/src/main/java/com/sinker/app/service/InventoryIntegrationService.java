@@ -25,6 +25,7 @@ public class InventoryIntegrationService {
 
     private static final Logger log = LoggerFactory.getLogger(InventoryIntegrationService.class);
     private static final DateTimeFormatter DATE_FORMATTER = DateTimeFormatter.ofPattern("yyyy-MM-dd");
+    private static final BigDecimal MAX_MODIFIED_SUBTOTAL = new BigDecimal("99999999.99");
 
     private final SalesForecastRepository salesForecastRepository;
     private final InventorySalesForecastRepository inventoryForecastRepository;
@@ -125,13 +126,33 @@ public class InventoryIntegrationService {
      */
     @Transactional
     public String copyVersion(String version) {
-        log.info("copyVersion: version={}", version);
+        return copyVersion(version, Map.of());
+    }
+
+    /**
+     * 複製為新版本，並只在新版本套用修改後小計（key = 來源列 id，value 可為 null 表示清空），來源版本保持不變。
+     */
+    @Transactional
+    public String copyVersion(String version, Map<Integer, BigDecimal> modifiedSubtotals) {
+        log.info("copyVersion: version={}, overrides={}", version, modifiedSubtotals.size());
 
         List<InventorySalesForecast> source = inventoryForecastRepository
                 .findByVersionOrderByProductCodeAsc(version);
 
         if (source.isEmpty()) {
             throw new ResourceNotFoundException("No data found for version=" + version);
+        }
+        Set<Integer> sourceIds = new HashSet<>();
+        for (InventorySalesForecast s : source) sourceIds.add(s.getId());
+        for (Map.Entry<Integer, BigDecimal> e : modifiedSubtotals.entrySet()) {
+            if (!sourceIds.contains(e.getKey())) {
+                throw new IllegalArgumentException("Row " + e.getKey() + " does not belong to version " + version);
+            }
+            BigDecimal v = e.getValue();
+            if (v != null && (v.scale() > 2 || v.compareTo(MAX_MODIFIED_SUBTOTAL) > 0)) {
+                throw new IllegalArgumentException(
+                        "modifiedSubtotal must be a valid decimal with max 2 decimal places and not exceed 99999999.99");
+            }
         }
 
         String month = source.get(0).getMonth();
@@ -150,7 +171,9 @@ public class InventoryIntegrationService {
             copy.setInventoryBalance(orig.getInventoryBalance());
             copy.setForecastQuantity(orig.getForecastQuantity());
             copy.setProductionSubtotal(orig.getProductionSubtotal());
-            copy.setModifiedSubtotal(orig.getModifiedSubtotal());
+            copy.setModifiedSubtotal(modifiedSubtotals.containsKey(orig.getId())
+                    ? modifiedSubtotals.get(orig.getId())
+                    : orig.getModifiedSubtotal());
             copy.setQueryStartDate(orig.getQueryStartDate());
             copy.setQueryEndDate(orig.getQueryEndDate());
             copy.setVersion(newVersion);

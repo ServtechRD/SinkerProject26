@@ -16,9 +16,10 @@ export function getInventoryVersions(month) {
   return api.get('/api/inventory-integration/versions', { params }).then((r) => r.data)
 }
 
-export function copyInventoryVersion(version) {
+/** modifiedSubtotals：{ 來源列 id: 修改後小計 }，只套用到新版本 */
+export function copyInventoryVersion(version, modifiedSubtotals = {}) {
   return api
-    .post('/api/inventory-integration/copy-version', null, { params: { version } })
+    .post('/api/inventory-integration/copy-version', modifiedSubtotals, { params: { version } })
     .then((r) => r.data)
 }
 

@@ -223,4 +223,21 @@ class ForecastTemplateParserTest {
         List<TemplateRow> rows = parser.parse(csv(text), FOUR);
         assertEquals("加碼\"年貨\"檔", rows.get(0).values().get(0).remark());
     }
+
+    @Test
+    void parse_remarkLineBreaks_becomeSemicolons() throws Exception {
+        var x = xlsx(List.of(HEADER_4, row("A1", "品A", "1", "第一行\n第二行\r\n第三行")));
+        assertEquals("第一行;第二行;第三行", parser.parse(x, FOUR).get(0).values().get(0).remark());
+
+        // CSV 引號內換行不拆列，後面欄位照常讀取
+        String text = "品號,品名,2026/11 箱數,2026/11 備註,2026/12 箱數,2026/12 備註,"
+                + "2027/01 箱數,2027/01 備註,2027/02 箱數,2027/02 備註,合計箱數\n"
+                + "A1,品A,1,\"第一行\r\n第二行\",5,,0,,0,,6\n"
+                + "A2,品B,2,,0,,0,,0,,2\n";
+        List<TemplateRow> rows = parser.parse(csv(text), FOUR);
+        assertEquals(2, rows.size());
+        assertEquals("第一行;第二行", rows.get(0).values().get(0).remark());
+        assertEquals(0, new BigDecimal("5").compareTo(rows.get(0).values().get(1).quantity()));
+        assertEquals("A2", rows.get(1).productCode());
+    }
 }

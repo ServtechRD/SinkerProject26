@@ -72,7 +72,8 @@ public class ForecastTemplateParser {
             List<MonthValue> values = new ArrayList<>();
             for (int g = 0; g < months.size(); g++) {
                 String month = months.get(g);
-                String remark = cells[3 + 2 * g];
+                // 儲存格內換行一律轉成分號，表格內單行顯示
+                String remark = cells[3 + 2 * g].replaceAll("\\R", ";");
                 // 與手動新增／編輯 API 的 @Size(max = 200) 一致
                 if (remark.length() > MAX_REMARK) {
                     throw new ExcelParseException("第 " + rowNumber + " 列 " + slash(month) + " 備註超過 " + MAX_REMARK + " 字");
@@ -161,6 +162,12 @@ public class ForecastTemplateParser {
             while ((line = reader.readLine()) != null) {
                 if (first && line.startsWith("\uFEFF")) line = line.substring(1);
                 first = false;
+                // 引號數為奇數 = 引號內有換行，接下一行併成同一筆
+                String next;
+                while (line.chars().filter(ch -> ch == '"').count() % 2 == 1
+                        && (next = reader.readLine()) != null) {
+                    line = line + "\n" + next;
+                }
                 lines.add(padTrim(splitCsvLine(line)));
             }
         } catch (IOException e) {

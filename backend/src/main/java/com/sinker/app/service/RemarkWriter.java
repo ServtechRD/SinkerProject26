@@ -40,7 +40,8 @@ public class RemarkWriter {
 
     private static String normalize(String remark) {
         if (remark == null) return null;
-        String t = remark.trim();
+        // 換行一律轉成分號，表格內單行顯示（手動輸入與上傳共用）
+        String t = remark.trim().replaceAll("\\R", ";");
         return t.isEmpty() ? null : t;
     }
 }

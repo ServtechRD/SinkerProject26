@@ -35,6 +35,13 @@ class RemarkWriterTest {
     }
 
     @Test
+    void onCreate_lineBreaks_becomeSemicolons() {
+        SalesForecast sf = new SalesForecast();
+        writer.onCreate(sf, "測試\ntest test\r\n第三行\n", 7L);
+        assertEquals("測試;test test;第三行", sf.getRemark());
+    }
+
+    @Test
     void onCreate_blankOrNull_leavesAllNull() {
         SalesForecast a = new SalesForecast();
         writer.onCreate(a, "   ", 7L);

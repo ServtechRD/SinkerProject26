@@ -4,6 +4,8 @@ export const ROUTE_PERMISSIONS = [
   { path: '/users', permission: 'user.view' },
   { path: '/roles', permission: 'role.view' },
   { path: '/sales-forecast/config', permission: 'sales_forecast_config.view' },
+  // 檔期明細頁屬於表單設定，需明列，否則會落到 /sales-forecast 的權限
+  { path: '/sales-forecast/period', permission: 'sales_forecast_config.view' },
   { path: '/sales-forecast/upload', permission: ['sales_forecast.upload', 'sales_forecast.update_after_closed'] },
   { path: '/gift-sales-forecast/upload', permission: ['sales_forecast.upload', 'sales_forecast.update_after_closed'] },
   { path: '/sales-forecast/integration', permission: 'sales_forecast.view' },
@@ -20,8 +22,17 @@ export const ROUTE_PERMISSIONS = [
   { path: '/erp/vendor-sync', permission: 'user.view' },
 ]
 
+// 完全相同的路徑優先；否則取最長的上層路徑，讓 /users/create、/users/5/edit 等子頁沿用上層權限
+function findRoute(pathname) {
+  const path = pathname.length > 1 ? pathname.replace(/\/+$/, '') : pathname
+  const exact = ROUTE_PERMISSIONS.find((r) => r.path === path)
+  if (exact) return exact
+  return ROUTE_PERMISSIONS.filter((r) => path.startsWith(r.path + '/'))
+    .sort((a, b) => b.path.length - a.path.length)[0]
+}
+
 export function hasRoutePermission(user, pathname) {
-  const route = ROUTE_PERMISSIONS.find((r) => r.path === pathname)
+  const route = findRoute(pathname)
   if (!route) return true
   if (!user?.permissions || !Array.isArray(user.permissions)) return false
   const required = route.permission

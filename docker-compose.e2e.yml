@@ -1,0 +1,62 @@
+# E2E 測試專用環境：獨立專案名稱、不對外開 port、資料庫放 tmpfs，跑完即丟，不影響開發環境。
+# 用法見 Makefile 的 e2e / e2e-up / e2e-run / e2e-down。
+name: sinker-e2e
+
+services:
+  db:
+    image: mariadb:10
+    environment:
+      MARIADB_DATABASE: app
+      MARIADB_USER: app
+      MARIADB_PASSWORD: app
+      MARIADB_ROOT_PASSWORD: root
+    tmpfs:
+      - /var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mariadb-admin ping -h localhost -uapp -papp --silent"]
+      interval: 3s
+      timeout: 5s
+      retries: 40
+
+  backend:
+    build: ./backend
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:mariadb://db:3306/app
+      SPRING_DATASOURCE_USERNAME: app
+      SPRING_DATASOURCE_PASSWORD: app
+      SPRING_PROFILES_ACTIVE: docker
+      # 外部系統一律關閉，需要時由測試攔截前端請求
+      ERP_PRODUCT_ENABLED: "false"
+      ERP_VENDOR_ENABLED: "false"
+      ERP_PURCHASE_ORDER_ENABLED: "false"
+      PDCA_RECOMPUTE_ENABLED: "false"
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      # 執行映像無 curl，以 TCP 連線確認已啟動（Flyway 遷移完成後才會開始監聽）
+      test: ["CMD-SHELL", "bash -c '</dev/tcp/localhost/8080'"]
+      interval: 3s
+      timeout: 3s
+      retries: 60
+
+  frontend:
+    build: ./frontend
+    depends_on:
+      backend:
+        condition: service_healthy
+
+  e2e:
+    image: mcr.microsoft.com/playwright:v1.58.2-jammy
+    working_dir: /app
+    ipc: host
+    volumes:
+      - ./frontend:/app
+    environment:
+      E2E_BASE_URL: http://frontend
+      E2E_NO_SERVER: "1"
+      SKIP_DB_SEED: "1"
+    depends_on:
+      - frontend
+    profiles: ["run"]
+    entrypoint: ["npx", "playwright", "test"]

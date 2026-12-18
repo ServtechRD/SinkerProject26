@@ -5,7 +5,7 @@ export class MainLayout {
     this.usersLink = page.getByRole('link', { name: '使用者管理' })
     this.forecastConfigLink = page.getByRole('link', { name: '銷售預估量-表單設定' })
     this.forecastUploadLink = page.getByRole('link', { name: '銷售預估量表單上傳', exact: true })
-    this.productionPlanLink = page.getByRole('link', { name: '生產表單' })
+    this.productionPlanLink = page.getByRole('link', { name: '預估總表' })
     this.logoutButton = page.getByRole('button', { name: '登出' })
   }
 

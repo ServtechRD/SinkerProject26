@@ -54,7 +54,7 @@ test.describe('Login Flow', () => {
 
     await expect(loginPage.errorMessage).toBeVisible()
     const errorText = await loginPage.getErrorMessage()
-    expect(errorText.toLowerCase()).toContain('invalid')
+    expect(errorText.toLowerCase()).toContain('locked')
 
     expect(page.url()).toContain('/login')
   })
@@ -64,7 +64,7 @@ test.describe('Login Flow', () => {
 
     await expect(loginPage.errorMessage).toBeVisible()
     const errorText = await loginPage.getErrorMessage()
-    expect(errorText.toLowerCase()).toContain('invalid')
+    expect(errorText.toLowerCase()).toContain('inactive')
 
     expect(page.url()).toContain('/login')
   })

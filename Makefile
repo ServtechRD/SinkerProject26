@@ -34,6 +34,28 @@ test-compose:
 test-down:
 	docker compose -f docker-compose.test.yml down -v
 
+# E2E（Playwright，獨立專案 sinker-e2e，不影響開發環境）
+# make e2e                 一次完成：建環境 → 跑全部測試 → 清除
+# make e2e-up              只建環境（開發測試時重複用）
+# make e2e-run ARGS=...    對已建好的環境跑測試，例：ARGS="e2e/login.spec.js"
+# make e2e-down            清除環境
+E2E = docker compose -f docker-compose.e2e.yml
+
+e2e-up:
+	$(E2E) down -v --remove-orphans || true
+	$(E2E) up -d --build --wait db backend frontend
+	$(E2E) exec -T db mariadb -uapp -papp app < frontend/e2e/fixtures/test-users.sql
+
+e2e-run:
+	$(E2E) run --rm e2e $(ARGS)
+
+e2e-down:
+	$(E2E) down -v --remove-orphans
+
+e2e:
+	$(MAKE) e2e-up
+	$(E2E) run --rm e2e $(ARGS); status=$$?; $(MAKE) e2e-down; exit $$status
+
 # Database operations
 db-info:
 	@echo "=== Database Migration History ==="
@@ -119,4 +141,4 @@ help:
 	@echo ""
 	@echo "Documentation: See docs/ folder"
 
-.PHONY: dev-up dev-build dev-down test-compose test-down db-info db-shell db-migrate gen-test-excels coverage-backend coverage-frontend coverage help
+.PHONY: dev-up dev-build dev-down test-compose test-down e2e e2e-up e2e-run e2e-down db-info db-shell db-migrate gen-test-excels coverage-backend coverage-frontend coverage help

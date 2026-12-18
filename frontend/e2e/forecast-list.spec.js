@@ -164,7 +164,8 @@ test.describe('銷售預估量表單（生管彙總）', () => {
     await page.getByRole('button', { name: '是', exact: true }).click()
     await expect(page.getByText('儲存成功')).toBeVisible()
 
-    // 新版本被選取，數量/小計/差異/生管備註與本版修改原因正確
+    // 新版本被選取，數量/小計/差異/生管備註與本版修改原因正確（等版本選單切換完成再讀）
+    await expect(page.getByLabel('版本')).not.toHaveValue(String(prevVersion))
     const newVersion = Number(await page.getByLabel('版本').inputValue())
     expect(newVersion).toBeGreaterThan(prevVersion)
     const verify = async () => {

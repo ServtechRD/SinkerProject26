@@ -355,7 +355,7 @@ test.describe('編輯 / 停用 / 刪除使用者', () => {
     await page.getByLabel(/密碼/).fill('')
     await page.getByLabel(/帳號/).fill('admin')
     await page.getByRole('button', { name: '更新', exact: true }).click()
-    await expect(page.getByRole('alert')).toContainText(/already exists/i)
+    await expect(page.getByRole('alert').filter({ hasText: /already exists/i })).toBeVisible()
     await expect(page).toHaveURL(/\/edit$/)
   })
 
@@ -496,7 +496,7 @@ test.describe('角色管理', () => {
     await page.getByLabel(/代碼/).fill('admin')
     await page.getByLabel(/名稱/).fill('重複代碼')
     await page.getByRole('button', { name: '建立', exact: true }).click()
-    await expect(page.getByRole('alert')).toContainText('Role code already exists')
+    await expect(page.getByRole('alert').filter({ hasText: 'Role code already exists' })).toBeVisible()
     await expect(page).toHaveURL(/\/roles\/create$/)
   })
 
@@ -555,7 +555,7 @@ test.describe('角色管理', () => {
     await page.goto('/roles')
     page.once('dialog', (d) => d.accept())
     await rowOf(page, role.code).getByRole('button', { name: '刪除' }).click()
-    await expect(page.getByRole('alert')).toContainText('已有帳號使用角色，不能刪除')
+    await expect(page.getByRole('alert').filter({ hasText: '已有帳號使用角色，不能刪除' })).toBeVisible()
     await expect(rowOf(page, role.code)).toHaveCount(1)
   })
 })

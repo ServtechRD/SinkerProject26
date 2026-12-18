@@ -98,8 +98,12 @@ async function showRow(page, linkText) {
   const next = page.getByRole('button', { name: '下一頁' })
   // 共用環境的其他測試會同時新增表單造成頁面位移，掃完一輪找不到就重新載入再掃（最多 3 輪）
   for (let pass = 0; pass < 3; pass++) {
-    while (!(await link.isVisible()) && (await next.isEnabled().catch(() => false))) {
-      await next.click()
+    // 先等列表載入完成，否則「下一頁」可能在點擊前被停用而卡到測試逾時
+    await expect(page.getByText('載入中...')).toBeHidden()
+    // 資料不滿一頁時沒有「下一頁」按鈕；isEnabled 預設會無限等待按鈕出現，須先確認存在
+    while (!(await link.isVisible()) && (await next.count()) > 0 && (await next.isEnabled())) {
+      const clicked = await next.click({ timeout: 3000 }).then(() => true, () => false)
+      if (!clicked) break
     }
     if (await link.isVisible()) break
     await gotoConfig(page)

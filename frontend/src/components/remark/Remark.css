@@ -1,7 +1,7 @@
 /* 彈窗內每則通路備註一行：[通路/M月] 內容 */
 .forecast-remark-line {
   display: flex;
-  align-items: center;
+  align-items: baseline;
   gap: 8px;
   line-height: 1.5;
 }
@@ -22,6 +22,9 @@
 }
 
 .forecast-remark-modal {
+  /* 視窗渲染在表格 td 內，會繼承 nowrap，需還原才會自動換行 */
+  white-space: normal;
+  overflow-wrap: anywhere;
   background: #fff;
   border-radius: 8px;
   box-shadow: 0 4px 20px rgba(0, 0, 0, 0.15);
@@ -81,6 +84,6 @@
   border-bottom: none;
 }
 
-.forecast-remark-meta { margin-left: 8px; color: #888; font-size: 12px; }
+.forecast-remark-meta { flex-shrink: 0; margin-left: 8px; color: #888; font-size: 12px; }
 .remark-cell-line { white-space: normal; font-size: 13px; line-height: 1.5; }
 .remark-cell .btn { margin-top: 2px; }

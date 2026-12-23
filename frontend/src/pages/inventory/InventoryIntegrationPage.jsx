@@ -567,7 +567,7 @@ export default function InventoryIntegrationPage() {
                       )}
                     </td>
                     <td>
-                      <RemarkCell remarks={row.sales_remarks ?? []} title={`業務備註 ${row.productCode ?? row.product_code ?? ''}`} />
+                      <RemarkCell remarks={row.sales_remarks ?? []} title={`${row.productCode ?? row.product_code ?? ''} ${row.productName ?? row.product_name ?? ''}｜業務備註`} />
                     </td>
                   </tr>
                 )

@@ -381,7 +381,7 @@ export default function ProductionPlanPage() {
                         <td className={`numeric-col ${diff > 0 ? 'diff-positive' : diff < 0 ? 'diff-negative' : ''}`}>
                           {diff > 0 ? '+' : ''}{diff}
                         </td>
-                        <td className="remarks-cell"><RemarkCell remarks={row.sales_remarks ?? []} title={`業務備註 ${row.product_code ?? ''}`} /></td>
+                        <td className="remarks-cell"><RemarkCell remarks={row.sales_remarks ?? []} title={`${row.product_code ?? row.productCode ?? ''} ${row.product_name ?? row.productName ?? ''}｜業務備註`} /></td>
                         <td className="remarks-cell">{row.remarks ?? '-'}</td>
                       </tr>
                     )

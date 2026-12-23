@@ -167,6 +167,20 @@ describe('InventoryIntegrationPage', () => {
     expect(screen.getByText('[全聯/2026年12月]')).toBeInTheDocument()
   })
 
+  it('備註視窗標題為「品號 品名｜業務備註」', async () => {
+    const user = userEvent.setup()
+    const remark = { channel: '全聯', month: '202612', text: '加量', author: '王小明', at: '2026-12-08T10:00:00' }
+    inventoryApi.getInventoryIntegration.mockResolvedValue([
+      { ...mockData[0], sales_remarks: [remark, remark, remark] },
+    ])
+
+    renderWithContext()
+    await user.click(screen.getByRole('button', { name: '查詢' }))
+    await user.click(await screen.findByRole('button', { name: '＋1 則' }))
+
+    expect(screen.getByRole('heading', { name: 'P001 Product 1｜業務備註' })).toBeInTheDocument()
+  })
+
   it('should show loading state during query', async () => {
     const user = userEvent.setup()
     inventoryApi.getInventoryIntegration.mockImplementation(

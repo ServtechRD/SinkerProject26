@@ -205,6 +205,14 @@ describe('ProductionPlanPage', () => {
       expect(await screen.findByText('＋1 則')).toBeInTheDocument()
     })
 
+    it('備註視窗標題為「品號 品名｜業務備註」', async () => {
+      renderWithAuth(<ProductionPlanPage />, { authValue })
+      await userEvent.click(screen.getByRole('button', { name: '查詢' }))
+      await userEvent.click(await screen.findByRole('button', { name: '＋1 則' }))
+
+      expect(screen.getByRole('heading', { name: 'PROD001 Product 1｜業務備註' })).toBeInTheDocument()
+    })
+
     it('CSV 匯出含「業務備註」表頭與內容', async () => {
       let blob
       const origCreate = URL.createObjectURL
